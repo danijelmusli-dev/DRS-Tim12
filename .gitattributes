@@ -1,0 +1,4 @@
+* text=auto
+# Git hooks and shell scripts must keep LF, CRLF breaks them under Git for Windows
+.githooks/* text eol=lf
+*.sh text eol=lf
