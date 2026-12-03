@@ -5,7 +5,7 @@ Talk to the user in Serbian. Details live in `docs/`; this file holds only rules
 
 **Sources of truth.** This file governs process (identity, git, ownership, quality). For requirements and design,
 precedence high → low: `docs/spec.md` (REQ-xx) > `docs/decisions.md` (resolved ambiguities, tech stack) >
-`docs/work-split.md` (ownership; Č1–Č4 = C1–C4) > `docs/contracts/`. Also: `docs/worktree-setup.md`;
+`docs/work-split.md` (ownership; Č1–Č4 = C1–C4) > `docs/contracts/`. Also: `docs/onboarding.md` (human guide, Serbian), `docs/worktree-setup.md`;
 `TASKS.md` and `MESSAGES.md` live on branch `coord` (§9).
 
 ## Team
