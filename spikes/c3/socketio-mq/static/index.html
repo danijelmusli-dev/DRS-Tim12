@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <title>C3 spike: Socket.IO + Redis message queue</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; }
+    #status { font-weight: 600; }
+    li { font-family: ui-monospace, monospace; font-size: .9rem; margin-bottom: .4rem; white-space: pre-wrap; }
+  </style>
+  <!-- Spike only: client from the Socket.IO CDN (JS client 4.x works with python-socketio 5.x). -->
+  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <h1>C3 spike: real-time events</h1>
+  <p>Tokens: <code>alice-token</code> (user 1), <code>bob-token</code> (user 2), <code>admin-token</code> (user 3, admin).
+     Open two tabs with different tokens, then run <code>emitter.py --user 1</code>: only Alice's tab shows the event.</p>
+  <label>Token <input id="token" value="alice-token"></label>
+  <button id="connect">Connect</button>
+  <button id="disconnect">Disconnect</button>
+  <p>Status: <span id="status">disconnected</span></p>
+  <ul id="events"></ul>
+  <script>
+    let socket = null;
+    const statusEl = document.getElementById("status");
+    const eventsEl = document.getElementById("events");
+    function show(text) {
+      const li = document.createElement("li");
+      li.textContent = text;
+      eventsEl.prepend(li);
+    }
+    document.getElementById("connect").onclick = () => {
+      if (socket) socket.disconnect();
+      const token = document.getElementById("token").value;
+      // WebSocket transport only, token in the auth payload (never in the query string).
+      socket = io(window.location.origin, { transports: ["websocket"], auth: { token }, reconnection: false });
+      socket.on("connect", () => { statusEl.textContent = "connected as " + token; });
+      socket.on("connect_error", (err) => { statusEl.textContent = "refused: " + JSON.stringify(err.data || err.message); });
+      socket.on("disconnect", () => { statusEl.textContent = "disconnected"; });
+      socket.on("notification.created", (payload) => {
+        show(new Date().toLocaleTimeString() + "  notification.created  " + JSON.stringify(payload));
+      });
+    };
+    document.getElementById("disconnect").onclick = () => { if (socket) socket.disconnect(); };
+  </script>
+</body>
+</html>

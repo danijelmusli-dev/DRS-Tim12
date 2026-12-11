@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+pdf-report/fonts/*.ttf
+pdf-report/fonts/*.zip
+pdf-report/out/
