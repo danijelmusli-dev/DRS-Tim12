@@ -4,7 +4,7 @@
 > functions and components listed here (CLAUDE.md §5). A change is a PR approved by every affected member.
 > Until the real implementation exists, the owner ships a **stub** with the same signature (work-split, "Interfejsi").
 
-<!-- Sections of C1, C2 and C4 are added by their owners. -->
+<!-- Sections of C1 and C2 are added by their owners. -->
 
 ## C3 Nikola
 
@@ -230,5 +230,242 @@ All of these are **expected, owner confirms**. Signatures are C3's assumptions u
 | C4 | `get_queue` | `def get_queue(name: str = "default") -> rq.Queue` | Enqueue the PDF job |
 | C4 | config | `REDIS_URL`, `REPORT_TTL_HOURS` (default 24), `PDF_FONT_PATH` in `config.py` | Socket.IO, reports |
 
-> OPEN: who deletes expired reports? Plan rada: the storm worker cycle. Proposal: C3 exposes
-> `purge_expired_reports() -> int` and C4's storm worker calls it once per cycle. C4 confirms.
+> RESOLVED (C4, T-0.10): C3 exposes `purge_expired_reports() -> int` and C4's storm worker calls it once per cycle,
+> independent of the weather API (section C4, "Storm worker").
+
+## C4 Vuk
+
+Package paths are under `engine/app/`. Same rules as the other sections: synchronous functions, safe to call from the web
+process, the RQ worker and the storm worker, plain data in and out (no ORM objects).
+
+### Shared types
+
+```python
+# engine/app/weather/types.py
+from enum import StrEnum
+from typing import TypedDict
+
+
+class WeatherStatus(StrEnum):
+    OK = "ok"                    # fresh data (cache younger than WEATHER_FRESH_TTL_S, or a successful API call)
+    STALE = "stale"              # API unavailable, backup copy returned ("podaci možda nisu aktuelni", REQ-42)
+    UNAVAILABLE = "unavailable"  # API unavailable and no backup ("prognoza trenutno nije dostupna", REQ-42)
+
+
+class CurrentConditions(TypedDict):
+    temperature_c: float
+    wind_speed_kmh: float
+    precipitation_mm: float
+    visibility_m: float | None   # None when the model gives no visibility for that point
+    weather_code: int            # WMO code (Open-Meteo `weather_code`)
+
+
+class DailyForecast(TypedDict):
+    date: str                    # ISO date, Europe/Belgrade calendar day
+    temperature_max_c: float
+    temperature_min_c: float
+    precipitation_sum_mm: float
+    wind_speed_max_kmh: float
+    weather_code: int
+
+
+class WeatherResult(TypedDict):
+    status: WeatherStatus
+    current: CurrentConditions | None   # None only when status is UNAVAILABLE
+    daily: list[DailyForecast]          # exactly 3 items (the next three days, REQ-35), [] when UNAVAILABLE
+    fetched_at: str | None              # ISO 8601 UTC time of the API call the data came from
+
+
+class StormEventType(StrEnum):
+    THUNDERSTORM = "thunderstorm"
+    STRONG_WIND = "strong_wind"
+    HEAVY_PRECIPITATION = "heavy_precipitation"
+```
+
+### `get_redis` — `engine/app/infra/redis.py`
+
+```python
+def get_redis() -> redis.Redis:
+    """Return the process-wide Redis client for ``REDIS_URL`` (one connection pool per process, created lazily).
+
+    The client uses ``decode_responses=True`` (values are ``str``). Every caller uses this function; nobody creates
+    their own client (conventions §7).
+
+    Raises:
+        Nothing on creation (no connection is opened). ``redis.exceptions.ConnectionError`` / ``TimeoutError`` are raised
+        by the first command when Redis is down; callers map that to ``503 SERVICE_UNAVAILABLE`` (conventions §3) or,
+        in workers, skip / retry the job.
+    """
+```
+
+### `get_queue` — `engine/app/infra/queue.py`
+
+```python
+def get_queue(name: str = "default") -> rq.Queue:
+    """Return the RQ queue ``name`` bound to ``REDIS_URL``.
+
+    RQ stores pickled bytes, so the queue uses its own connection with ``decode_responses=False``; never pass
+    ``get_redis()`` to RQ. Allowed names: ``"default"`` (the only queue the worker container listens to). Job timeout and
+    retry are set by the caller per job (conventions §6: 60 s default, PDF 180 s, email ``Retry(max=3, interval=[10, 30, 60])``).
+
+    Raises:
+        ValueError: unknown queue name.
+        redis.exceptions.ConnectionError: raised by ``enqueue`` when Redis is down (callers map it to 503).
+    """
+```
+
+**Stub:** none needed; both functions are delivered in the Iteration 0 engine skeleton.
+
+### `get_weather` — `engine/app/weather/services.py`
+
+```python
+def get_weather(lat: float, lon: float) -> WeatherResult:
+    """Current conditions and a 3-day forecast for a peak (REQ-35 – REQ-44).
+
+    Flow: coordinates are rounded to 2 decimals (trails with the same peak share one cache entry, REQ-38) →
+    fresh cache ``weather:current:{lat}:{lon}`` → on miss, Open-Meteo through the shared circuit breaker
+    (timeout ``WEATHER_TIMEOUT_S``) → on success write the fresh entry (TTL ``WEATHER_FRESH_TTL_S``) and the backup
+    ``weather:stale:{lat}:{lon}`` (TTL ``WEATHER_STALE_TTL_S``) → on failure or open breaker return the backup with
+    status ``STALE``, or ``UNAVAILABLE`` when there is no backup.
+
+    Args:
+        lat: latitude in [-90, 90]; lon: longitude in [-180, 180] (as stored on the trail, not rounded).
+
+    Returns:
+        A ``WeatherResult``. Never raises because of the weather API or Redis (REQ-44): a Redis error is logged and
+        gives ``UNAVAILABLE`` (the API is not called without the breaker).
+
+    Raises:
+        ValueError: coordinates out of range (a programming error; trail coordinates are validated on input).
+
+    Idempotency: yes (read-through cache).
+    """
+```
+
+**Stub:** returns `{"status": "unavailable", "current": None, "daily": [], "fetched_at": None}` and logs at DEBUG.
+
+### `invalidate_weather_cache` — `engine/app/weather/services.py`
+
+```python
+def invalidate_weather_cache(lat: float, lon: float) -> None:
+    """Delete the fresh and the backup weather entries for a peak (the only manual invalidation, REQ-62).
+
+    Called by C2 after a trail's peak coordinates change, once for the old and once for the new location.
+    Coordinates are rounded the same way as in ``get_weather``.
+
+    Raises:
+        Nothing. A Redis error is logged; the entries then expire by TTL.
+
+    Idempotency: yes (deleting a missing key is a no-op).
+    """
+```
+
+**Stub:** logs `INFO weather stub: invalidate lat=<lat> lon=<lon>` and returns.
+
+### Circuit breaker (internal, documented because the web process and the storm worker share it)
+
+State lives in Redis (REQ-43), keys in `redis-keys.md`:
+
+- **closed** — no `weather:breaker:open` and no `weather:breaker:tripped`. Every API error or timeout increments
+  `weather:breaker:failures`; a success deletes it. At `BREAKER_FAILURE_THRESHOLD` (5) consecutive failures the breaker opens.
+- **open** — `weather:breaker:open` exists (TTL `BREAKER_OPEN_S`, 60 s) and `weather:breaker:tripped` is set. No API calls.
+- **half-open** — `open` has expired but `tripped` still exists. Exactly one process wins `SET weather:breaker:probe NX`
+  and makes the probe call; everybody else behaves as open. Probe success → delete `tripped`, `failures`, `probe` (closed).
+  Probe failure → set `open` again (open).
+
+### Storm worker (C4) — how it uses other modules
+
+One cycle every `STORM_INTERVAL_MIN` (30) minutes, guarded by `storm:scheduler:lock` so only one storm worker runs a cycle:
+
+1. `purge_expired_reports()` (C3). Runs every cycle, independent of the weather API; an exception is logged and the cycle
+   continues. (Resolves the C3 OPEN on who deletes expired reports.)
+2. `get_followed_trails()` (C3); group the trails by rounded peak coordinates (one API call per group).
+3. Per group: fresh cache, else the API through the breaker. Never the stale backup (decision K2). API unavailable →
+   that group is skipped this cycle (REQ-49).
+4. Detect events in the next 24 hours from the hourly forecast:
+
+   | `event_type` | Condition (any hour in the next 24 h) | Config |
+   |---|---|---|
+   | `thunderstorm` | WMO `weather_code` 95 – 99 | – |
+   | `strong_wind` | `wind_speed_10m` > threshold | `STORM_WIND_KMH`, default 60 (spec example, REQ-47) |
+   | `heavy_precipitation` | `precipitation` (per hour) ≥ threshold | `STORM_PRECIP_MM_H`, default 10 |
+
+   `starts_at` = first matching hour, `ends_at` = last hour of that consecutive run (both ISO 8601 UTC, always present).
+5. Per trail and event: `SET storm:sent:{trail_id}:{event_type}:{date} NX` (date = UTC date of `starts_at`, decision W1).
+   If the key was set:
+   - `notify_followers(trail_id, NotificationType.STORM_ALERT, message, event_key, payload=...)` (C3) with
+     `event_key = storm:{trail_id}:{event_type}:{date}` and
+     `payload = {"trail_name", "event_type", "starts_at", "ends_at"}`;
+     `message` in Serbian, e.g. `Upozorenje: grmljavina na stazi „Midžor“ od 11.12. u 15:00.` (local time Europe/Belgrade);
+   - then `emit_to_trail(trail_id, "storm.alert", payload | {"trail_id"})` (C3, `websocket-events.md` §5.5).
+   - If `notify_followers` raises, the dedupe key is deleted so the next cycle retries (the notification `event_key`
+     prevents duplicates anyway).
+
+> OPEN: `STORM_PRECIP_MM_H = 10` is not in the spec (it only says "obilne padavine"). It goes into `docs/decisions.md`
+> after PR #1 (T-0.1) is merged. Team confirms.
+
+### Configuration — `engine/app/config.py`
+
+Every value comes from an environment variable (conventions §8). Secrets and addresses have no default in code.
+C1 adds the JWT and SMTP variables, C3 nothing beyond the list below.
+
+| Variable | Default | Used by |
+|---|---|---|
+| `DATABASE_URL` | – (required) | all |
+| `REDIS_URL` | – (required) | `get_redis`, `get_queue`, Socket.IO message queue (C3) |
+| `CORS_ORIGINS` | – (required, client URL only, REQ-67) | Flask-CORS, Socket.IO |
+| `WEATHER_API_URL` | `https://api.open-meteo.com/v1/forecast` | weather |
+| `WEATHER_TIMEOUT_S` | `5` | weather |
+| `WEATHER_FRESH_TTL_S` | `1800` (30 min, REQ-38) | weather |
+| `WEATHER_STALE_TTL_S` | `21600` (6 h, REQ-39) | weather |
+| `BREAKER_FAILURE_THRESHOLD` | `5` | weather |
+| `BREAKER_OPEN_S` | `60` | weather |
+| `STORM_INTERVAL_MIN` | `30` | storm worker |
+| `STORM_WIND_KMH` | `60` | storm worker |
+| `STORM_PRECIP_MM_H` | `10` | storm worker |
+| `REPORT_TTL_HOURS` | `24` | reports (C3) |
+| `PDF_FONT_PATH` | `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` | reports (C3) |
+
+`PDF_FONT_PATH`: the engine Docker image installs `fonts-dejavu-core`, so C3 does not commit a font binary. A
+different path (e.g. a font inside `reports/`) only needs the env variable.
+
+### Client runtime config — `client/public/config.js`
+
+```ts
+// Read by C2's API client and C3's SocketContext. Defined in client/src/app (C2) as:
+interface RuntimeConfig {
+  API_URL: string;     // e.g. "http://192.168.1.10:5000/api"
+  SOCKET_URL: string;  // e.g. "http://192.168.1.10:5000" (Socket.IO path stays /socket.io)
+}
+declare global {
+  interface Window { __CONFIG__: RuntimeConfig }
+}
+```
+
+- `client/public/config.js` in the repo holds `localhost` values for `npm run dev`.
+- In Docker the client container writes `config.js` at start from `CLIENT_API_URL` and `CLIENT_SOCKET_URL`, so another
+  computer only needs a different `.env`, no rebuild (multi-machine, REQ-79). Loaded by `index.html` before the bundle.
+- (Resolves the C3 OPEN on the socket URL key: `SOCKET_URL`.)
+
+### React component — `client/src/features/weather/`
+
+```tsx
+// WeatherWidget.tsx — current conditions and the 3-day forecast for a trail's peak (REQ-35, REQ-42, REQ-44).
+export interface WeatherWidgetProps {
+  trailId: number;
+}
+export function WeatherWidget({ trailId }: WeatherWidgetProps): JSX.Element;
+```
+
+- Fetches `GET /api/trails/{trailId}/weather` (`api/weather.md`) through the shared Axios instance (C2).
+- Shows "Podaci možda nisu aktuelni" for `stale` and "Prognoza trenutno nije dostupna" for `unavailable` or a request
+  error. Never throws to the trail page (REQ-44): its own error state and error boundary.
+- Listens for `storm.alert` through `SocketContext` (C3) for the room the trail page already joined, shows the alert
+  and refetches. It does not send `trail.subscribe` itself.
+- Exported from `client/src/features/weather/index.ts`.
+- **Stub:** renders `<section data-testid="weather-widget">Weather coming soon</section>`. Same props.
+
+### Answers to "Functions C3 expects" (C4 rows)
+
+`get_redis`, `get_queue` and the config keys `REDIS_URL`, `REPORT_TTL_HOURS` (default 24) and `PDF_FONT_PATH` are
+**confirmed** as assumed by C3, with the details above (separate RQ connection; font installed in the image).
