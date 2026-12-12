@@ -57,13 +57,14 @@ Empty data never fails the job: each section shows a message instead (e.g. "No r
 | Status | Code | When |
 |---|---|---|
 | 409 | `CONFLICT` | The admin already has a report in `queued` or `running` |
-| 500 | `INTERNAL_ERROR` | Queue (Redis) unavailable; the report row is marked `failed` |
+| 503 | `SERVICE_UNAVAILABLE` | Queue (Redis) unavailable; the report row is marked `failed` |
 
 > OPEN: one active report per admin (409) is a choice to stop repeated clicks from filling the queue.
 
 > OPEN: the most visited massif when tied. Proposal: list all tied massifs (honest data) rather than picking one.
 
-> OPEN: Redis down → `500 INTERNAL_ERROR` because conventions §3 has no `503`. Plan rada wanted `503`. C4 decides in T-0.10.
+> RESOLVED (C4, T-0.10): Redis down → `503 SERVICE_UNAVAILABLE`. The code is added to `conventions.md` §3 once PR #1
+> (T-0.1) is merged.
 
 ## GET `/api/admin/reports`: my reports
 

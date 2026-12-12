@@ -30,7 +30,7 @@ Payload by type:
 | Type | `payload` keys |
 |---|---|
 | `trail_log` | `trail_name`, `log_id`, `logged_by` (`{ "id", "first_name", "last_name" }`), `duration_min` |
-| `storm_alert` | `trail_name`, `event_type`, `starts_at` (and `ends_at` if C4 provides it) |
+| `storm_alert` | `trail_name`, `event_type`, `starts_at`, `ends_at` |
 
 ## GET `/api/notifications`: my notifications
 

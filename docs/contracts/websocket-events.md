@@ -15,7 +15,7 @@
 - Namespace: default `/` only.
 - URL: `window.__CONFIG__` socket URL (decision P9, owned by C4). Path: Socket.IO default `/socket.io`.
 
-> OPEN: the client socket URL key name inside `window.__CONFIG__` (e.g. `SOCKET_URL`) is defined by C4 in T-0.4.
+> RESOLVED (C4, T-0.10): the key is `window.__CONFIG__.SOCKET_URL` (`module-interfaces.md`, section C4).
 
 ## 2. Redis message queue
 
@@ -187,8 +187,8 @@ Edits and deletes of a log do not emit an event in this version; the page refres
 }
 ```
 
-> OPEN: `event_type` values (`thunderstorm`, `strong_wind`, `heavy_precipitation`) and the `starts_at` / `ends_at` fields are
-> assumed; C4 owns the storm detector and confirms them.
+> RESOLVED (C4, T-0.10): the three `event_type` values are confirmed; `starts_at` and `ends_at` are always present
+> (detection rules in `module-interfaces.md`, section C4, "Storm worker").
 
 ## 6. Client behaviour (C3 `realtime/SocketContext`)
 
