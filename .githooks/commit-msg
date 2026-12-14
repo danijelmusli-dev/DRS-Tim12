@@ -1,0 +1,21 @@
+#!/bin/sh
+# Rejects commit messages that credit an AI agent as a contributor (CLAUDE.md §8).
+# Enable once per clone: git config core.hooksPath .githooks
+# The CI attribution check (T-0.5) uses the same rules; keep both in sync.
+
+msg_file="$1"
+
+# Only the real message: drop everything after the scissors line (git commit -v) and comment lines.
+body=$(sed -e '/^# -\{24\} >8 -\{24\}$/,$d' -e '/^#/d' "$msg_file")
+
+ai_names='claude|anthropic|openai|chatgpt|gpt-?[0-9]|copilot|gemini|cursor|codex|devin|aider|windsurf|codeium|tabnine'
+
+if printf '%s\n' "$body" | grep -Eiq "^co-authored-by:.*($ai_names)" \
+  || printf '%s\n' "$body" | grep -Eiq "^[^[:alnum:]]*generated (with|by) .*($ai_names)" \
+  || printf '%s\n' "$body" | grep -Eiq 'noreply@anthropic\.com|cursoragent@cursor\.com'; then
+  echo "commit-msg: AI attribution found in the commit message." >&2
+  echo "Agents are never git contributors (CLAUDE.md §8). Remove the line and commit again." >&2
+  exit 1
+fi
+
+exit 0

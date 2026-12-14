@@ -1,0 +1,11 @@
+# CLAUDE.local.md (example)
+#
+# Copy this file to CLAUDE.local.md in your worktree folder and fill in the two fields.
+#   cp CLAUDE.local.md.example CLAUDE.local.md
+# CLAUDE.local.md is gitignored, so each worktree folder needs its own copy.
+#
+# This file is ONLY a suggestion. The agent always asks "Koji si član tima?" and waits for
+# your explicit confirmation. If your answer differs from this file, the agent stops and asks.
+
+member_id: C?   # one of: C1, C2, C3, C4
+name: ?         # one of: Musli, Kiki, Nikola, Vuk
