@@ -15,5 +15,6 @@ npm run lint && npm run format:check && npm run typecheck && npm run build
 - Header items (links, bell, user menu): export `navigation: NavEntry[]` from the same file.
 - Requests: `import { apiClient, ApiError } from '../../app/api'`. The token is added automatically;
   failures are always an `ApiError`. React to an expired session with `onUnauthorized`.
+- A rejected token redirects to `/login`, so `features/auth` owns that route.
 - Login and other calls that must not send the token: pass `{ skipAuth: true }`.
 - Forms: `TextField` / `Field` from `src/shared/components`, `applyServerErrors` for server validation.

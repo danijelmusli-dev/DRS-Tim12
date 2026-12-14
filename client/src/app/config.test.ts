@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { getRuntimeConfig } from './config';
+import { DEFAULT_CONFIG, getRuntimeConfig } from './config';
 
 const original = window.__CONFIG__;
 afterEach(() => {
@@ -10,7 +10,7 @@ it('returns the values from config.js', () => {
   expect(getRuntimeConfig().API_URL).toBe('http://api.test/api');
 });
 
-it('fails loudly when config.js did not load', () => {
+it('falls back to the local defaults when config.js did not load', () => {
   delete window.__CONFIG__;
-  expect(() => getRuntimeConfig()).toThrow(/config\.js/);
+  expect(getRuntimeConfig()).toEqual(DEFAULT_CONFIG);
 });

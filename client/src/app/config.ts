@@ -9,13 +9,17 @@ declare global {
   }
 }
 
-/** Values from `public/config.js`, shared by the API client and the SocketContext. */
+/** Used for `npm run dev` when `config.js` does not set a value. */
+export const DEFAULT_CONFIG: RuntimeConfig = {
+  API_URL: 'http://localhost:5000/api',
+  SOCKET_URL: 'http://localhost:5000',
+};
+
+/** Values from `config.js`, shared by the API client and the SocketContext. */
 export function getRuntimeConfig(): RuntimeConfig {
   const config = window.__CONFIG__;
-  if (!config?.API_URL || !config.SOCKET_URL) {
-    throw new Error(
-      'Runtime config is missing: check that /config.js defines API_URL and SOCKET_URL.',
-    );
-  }
-  return config;
+  return {
+    API_URL: config?.API_URL || DEFAULT_CONFIG.API_URL,
+    SOCKET_URL: config?.SOCKET_URL || DEFAULT_CONFIG.SOCKET_URL,
+  };
 }
