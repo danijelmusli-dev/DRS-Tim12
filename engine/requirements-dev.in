@@ -1,0 +1,8 @@
+# Tools for tests, lint and type checks (on top of the runtime dependencies).
+-c requirements.txt
+pytest
+ruff
+mypy
+pypdf
+python-dotenv  # lets `flask run` read ../.env (local development only)
+types-reportlab

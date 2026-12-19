@@ -1,0 +1,20 @@
+# Direct runtime dependencies of the Engine (docs/decisions.md, "Tech stack").
+# requirements.txt pins these and everything they pull in. To add or upgrade a package: edit this file, then run
+#   uv pip compile --universal --python-version 3.12 requirements.in -o requirements.txt
+# and the same for requirements-dev.in (CLAUDE.md §5: pinned version, rationale in the PR, C4 approves).
+flask
+flask-sqlalchemy
+sqlalchemy
+flask-migrate
+flask-jwt-extended
+flask-socketio
+flask-cors
+marshmallow
+argon2-cffi
+psycopg[binary]
+redis
+rq
+gunicorn
+gevent
+gevent-websocket
+reportlab

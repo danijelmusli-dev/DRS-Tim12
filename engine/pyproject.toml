@@ -1,0 +1,67 @@
+[project]
+name = "drs-engine"
+version = "0.1.0"
+description = "DRS-Tim12 Engine: Flask REST API, Socket.IO and workers for the hiking trails platform"
+requires-python = ">=3.12,<3.13"
+# Dependencies are pinned in requirements.txt / requirements-dev.txt (compiled from the *.in files).
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import order
+    "N",       # naming
+    "UP",      # modern syntax for 3.12
+    "B",       # likely bugs
+    "SIM",     # simpler code
+    "C4",      # comprehensions
+    "S",       # security (bandit)
+    "TRY",     # exception handling
+    "DTZ",     # timezone-aware datetimes
+    "PT",      # pytest style
+    "RUF",     # ruff's own rules
+]
+ignore = [
+    "E501",    # line length is enforced by the formatter; long docstring lines are tolerated
+    "TRY003",  # long messages in exceptions are fine (they carry the context the log needs)
+    "N818",    # API errors read better as NotFound, Conflict, ... than NotFoundError
+    "RUF001", "RUF002", "RUF003",  # Serbian text and en dashes in strings, docstrings and comments are intended
+    "UP040",   # `TypeAlias` stays allowed: `typing.get_args` cannot read a `type` statement alias
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101",    # assert is how pytest checks things
+    "S105",    # fake secrets in test settings
+    "S106",
+    "DTZ001",  # naive datetimes are built on purpose to test that they are rejected
+    "UP042",   # legacy (str, Enum) classes are built on purpose to test compatibility
+    "RUF043",  # regex anchors in pytest.raises(match=...) are intended
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["app", "tests"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# These libraries ship no type information.
+module = ["flask_migrate", "flask_socketio", "flask_cors", "gevent", "gevent.*", "rq", "rq.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "integration: needs PostgreSQL and Redis (TEST_DATABASE_URL, TEST_REDIS_URL); skipped locally without them, required in CI",
+]
