@@ -96,7 +96,7 @@ describe('rejected token', () => {
     const listener = listen();
     await expect(client.get('/x', { adapter: fail(401, unauthorized) })).rejects.toThrow('Nope');
     expect(getToken()).toBeNull();
-    expect(listener).toHaveBeenCalledOnce();
+    expect(listener).toHaveBeenCalledExactlyOnceWith('/x');
   });
 
   it('ignores a 401 for a request sent without a token', async () => {

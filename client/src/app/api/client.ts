@@ -13,10 +13,13 @@ declare module 'axios' {
   }
 }
 
-type UnauthorizedListener = () => void;
+type UnauthorizedListener = (requestUrl: string | undefined) => void;
 const unauthorizedListeners = new Set<UnauthorizedListener>();
 
-/** Subscribe to "the server rejected our token". Returns the unsubscribe function. */
+/**
+ * Subscribe to "the server rejected our token". The listener gets the URL of the rejected request,
+ * as it was passed to the client. Returns the unsubscribe function.
+ */
 export function onUnauthorized(listener: UnauthorizedListener): () => void {
   unauthorizedListeners.add(listener);
   return () => {
@@ -33,7 +36,7 @@ function endSessionIfRejected(error: unknown): void {
   const token = getToken();
   if (!token || error.config?.headers.Authorization !== `Bearer ${token}`) return;
   clearToken();
-  unauthorizedListeners.forEach((listener) => listener());
+  unauthorizedListeners.forEach((listener) => listener(error.config?.url));
 }
 
 export function createApiClient(baseURL: string): AxiosInstance {
