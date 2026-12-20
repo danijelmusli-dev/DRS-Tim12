@@ -19,7 +19,7 @@ Rules for every key:
 | `auth:blacklist:{jti}` | string `"1"` | remaining lifetime of the token (`exp` − now) | logout, password change | Revoked token (REQ-11). Checked by `@login_required` and `verify_socket_token`. Needs no cleanup: it expires together with the token. |
 
 `email_hash` = hex HMAC-SHA256 of the trimmed, lower-cased email, keyed with a key derived from `JWT_SECRET_KEY`, so key names
-(and `redis-cli`) do not show emails and cannot be matched against a list of known emails without the secret.
+(and `redis-cli`) do not show emails and cannot be matched against a list of known emails without the secret. Changing `JWT_SECRET_KEY` changes every hash, so running counters and locks start over (the same change also logs everyone out).
 Redis failure: login and logout fail closed (`503`), and the blacklist check refuses the request (same as
 `websocket-events.md` §3).
 

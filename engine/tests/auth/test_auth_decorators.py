@@ -25,7 +25,7 @@ def _log_in_as(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
     monkeypatch.setattr(PATCH_TARGET, lambda: AuthenticatedUser(id=7, role=role))  # type: ignore[arg-type]
 
 
-def test_stub_fails_closed(app: Flask) -> None:
+def test_request_without_a_token_is_refused(app: Flask) -> None:
     with app.test_request_context(), pytest.raises(Unauthorized):
         _protected()
 
@@ -73,8 +73,9 @@ def test_decorators_keep_the_view_name() -> None:
 
 
 @pytest.mark.parametrize("token", [None, "", "not-a-jwt"])
-def test_verify_socket_token_stub_refuses_everyone(token: str | None) -> None:
-    assert verify_socket_token(token) is None
+def test_verify_socket_token_refuses_missing_and_malformed_tokens(app: Flask, token: str | None) -> None:
+    with app.app_context():
+        assert verify_socket_token(token) is None  # no Redis or database is touched for these
 
 
 def test_roles_match_the_contract() -> None:

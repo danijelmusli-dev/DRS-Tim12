@@ -63,10 +63,12 @@ def get_current_user() -> AuthenticatedUser:
 Ownership checks (e.g. "only the author of this trail") stay in the module that owns the resource; they compare
 `get_current_user().id` with their own data.
 
-**Stub (T-0.7) and how to test against it:** the decorators are final; the part that is replaced in T-1.2 is
-`authenticate_request() -> AuthenticatedUser` in `engine/app/auth/services.py`, which the decorators call. The stub
-**fails closed**: it always raises `Unauthorized`. Other modules test their endpoints without waiting for C1 by
-patching it:
+**Implemented (T-1.2).** `authenticate_request() -> AuthenticatedUser` in `engine/app/auth/services.py`, which the
+decorators call, checks the `Authorization: Bearer` token (signature, expiry, type `access`), the Redis blacklist and
+that the user still exists, and reads the role from the database. A Redis or database outage answers `503` (fail closed).
+Other modules must protect endpoints only with `@login_required` / `@role_required` from `app.auth.decorators`, never
+with Flask-JWT-Extended's own `@jwt_required`, which skips the blacklist and the database role check.
+Other modules can still test their endpoints without logging in by patching it:
 
 ```python
 monkeypatch.setattr("app.auth.decorators.authenticate_request", lambda: AuthenticatedUser(id=7, role="author"))
@@ -90,7 +92,8 @@ def verify_socket_token(token: str | None) -> AuthenticatedUser | None:
     """
 ```
 
-**Stub:** returns `None` for every token (nobody connects until T-1.2).
+**Implemented (T-1.2):** same checks as `authenticate_request`; returns `None` for every refused token. When Redis or
+the database is down it raises `ServiceUnavailable` (the caller refuses the connection too).
 
 ### `upload_image` / `delete_image` — `engine/app/uploads/services.py`
 
