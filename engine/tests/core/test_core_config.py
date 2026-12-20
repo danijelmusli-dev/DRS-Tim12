@@ -165,5 +165,5 @@ def test_env_example_lists_every_variable_without_secret_values() -> None:
 
     for name in (*REQUIRED_VARIABLES, *DEFAULTS):
         assert name in values, f"{name} missing from .env.example"
-    for name in REQUIRED_VARIABLES:
+    for name in (*REQUIRED_VARIABLES, "POSTGRES_PASSWORD"):
         assert values[name] == "", f"{name} must be empty in .env.example"

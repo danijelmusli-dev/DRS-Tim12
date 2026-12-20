@@ -73,6 +73,8 @@ markupsafe==3.0.4
     #   werkzeug
 marshmallow==4.4.0
     # via -r requirements.in
+packaging==26.4
+    # via -r requirements.in
 pillow==13.0.0
     # via reportlab
 psycopg==3.3.10

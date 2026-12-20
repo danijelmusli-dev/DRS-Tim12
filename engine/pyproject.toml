@@ -50,7 +50,7 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["app", "tests"]
+packages = ["app", "tests", "workers"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]

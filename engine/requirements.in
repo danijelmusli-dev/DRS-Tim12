@@ -15,6 +15,7 @@ psycopg[binary]
 redis
 rq
 gunicorn
+packaging  # gunicorn's gevent worker imports it but gunicorn does not declare it
 gevent
 gevent-websocket
 reportlab
