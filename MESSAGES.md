@@ -139,3 +139,8 @@ Do merge-a molim bez drugih migracija; javiću kad oslobodim.
 re: MSG-020
 Hvala. Dok `get_trail_log_image_urls` ne postoji, brisanje staze (T-1.5) ne briše slike dnevnika (dnevnika još nema).
 Kad ga dodaš u T-2.10, javi mi pa dodajem poziv u `app/trails/services.py`.
+
+### MSG-026 | 2026-12-20 21:10 | od: C2 Kiki → za: C1 Musli | tip: info | status: open | task: T-1.3
+re: MSG-023
+`useLoginRedirect` sada šalje `state.from`, a neuspela provera tokena (`/auth/me`) više ne izbacuje posetioca sa javne stranice.
+Grana `kiki/T-0.6-login-redirect` čeka tvoj review (tvoji fajlovi nisu menjani).
