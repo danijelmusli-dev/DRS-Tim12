@@ -4,7 +4,201 @@
 > functions and components listed here (CLAUDE.md §5). A change is a PR approved by every affected member.
 > Until the real implementation exists, the owner ships a **stub** with the same signature (work-split, "Interfejsi").
 
-<!-- Sections of C1 and C2 are added by their owners. -->
+<!-- Section of C2 is added by its owner. -->
+
+## C1 Musli
+
+Package paths are under `engine/app/` (client: `client/src/`). Errors are the shared `ApiError` subclasses from
+`app.common.errors`, so the global handler maps them to the status codes in `conventions.md` §3.
+
+### Shared types — `engine/app/auth/types.py`
+
+```python
+from dataclasses import dataclass
+from typing import Literal
+
+Role = Literal["hiker", "author", "admin"]
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedUser:
+    id: int
+    role: Role          # read from the database on every request, never from the token
+```
+
+### `@login_required`, `@role_required`, `get_current_user` — `engine/app/auth/decorators.py`
+
+```python
+def login_required(view: Callable[P, R]) -> Callable[P, R]:
+    """Allow the request only with a valid access token of an existing user.
+
+    Checks, in this order: ``Authorization: Bearer`` header present, signature and expiry, ``jti`` not in
+    ``auth:blacklist:{jti}``, user row exists. Stores the user for ``get_current_user()``.
+
+    Raises:
+        Unauthorized (401): any of the checks fails (one generic message, the reason only goes to the log).
+        ServiceUnavailable (503): Redis or the database is unreachable (fail closed).
+    """
+
+
+def role_required(*roles: Role) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Like ``login_required`` and additionally the database role must be one of ``roles``.
+
+    Roles do not imply each other: ``@role_required("author")`` rejects an admin; write ``("author", "admin")`` to allow both.
+
+    Raises:
+        Unauthorized (401): as in ``login_required``.
+        Forbidden (403): logged in with another role.
+    """
+
+
+def get_current_user() -> AuthenticatedUser:
+    """The user authenticated by the decorator of the current request.
+
+    Raises:
+        RuntimeError: called outside a decorated view (programming error).
+    """
+```
+
+Ownership checks (e.g. "only the author of this trail") stay in the module that owns the resource; they compare
+`get_current_user().id` with their own data.
+
+**Stub (T-0.7) and how to test against it:** the decorators are final; the part that is replaced in T-1.2 is
+`authenticate_request() -> AuthenticatedUser` in `engine/app/auth/services.py`, which the decorators call. The stub
+**fails closed**: it always raises `Unauthorized`. Other modules test their endpoints without waiting for C1 by
+patching it:
+
+```python
+monkeypatch.setattr("app.auth.decorators.authenticate_request", lambda: AuthenticatedUser(id=7, role="author"))
+```
+
+The patch target and the signature will not change when the real implementation arrives.
+
+### `verify_socket_token` — `engine/app/auth/services.py`
+
+```python
+def verify_socket_token(token: str | None) -> AuthenticatedUser | None:
+    """Same checks as ``login_required``, for the Socket.IO handshake (``websocket-events.md`` §3).
+
+    Returns:
+        The user, or ``None`` for a missing, malformed, expired or blacklisted token or a deleted user.
+
+    Raises:
+        ServiceUnavailable: Redis or the database is down; C3 then refuses the connection (fail closed).
+
+    Idempotency: read-only.
+    """
+```
+
+**Stub:** returns `None` for every token (nobody connects until T-1.2).
+
+### `upload_image` / `delete_image` — `engine/app/uploads/services.py`
+
+```python
+def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
+    """Validate and store one image in the database (decision O3) and return its public URL.
+
+    Args:
+        file: the uploaded file from ``request.files``.
+        owner_id: uploader; defaults to ``get_current_user().id``. Needed only outside a request (seed script).
+
+    Returns:
+        ``/api/images/{id}``. Store this string in your own table (``VARCHAR(512)``).
+
+    Raises:
+        PayloadTooLarge (413): over 5 MB.
+        UnsupportedMediaType (415): the bytes are not JPEG, PNG or WebP (detected by content, not by file name or header).
+        ValidationFailed (422): empty file. The type check reads the file signature (magic bytes); the image is not decoded.
+
+    Idempotency: not idempotent; every call stores a new image. Call it BEFORE you stage your own changes: the real
+    implementation (T-1.4) uses its own session, but an image uploaded before the caller fails stays as an orphan.
+    ``file`` must not be ``None``: check ``request.files`` first (a missing field is your 422).
+    """
+
+
+def delete_image(url: str) -> None:
+    """Delete the image behind a URL returned by ``upload_image``.
+
+    Idempotent: an unknown id, an already deleted image, ``None``-like empty string or a URL that is not ours is ignored.
+    Call it after the row that showed the image was deleted or changed (and committed).
+    """
+```
+
+**Stub:** `upload_image` validates the size and type rules (so callers' tests see the real errors) but stores nothing
+and returns `/api/images/0`; `delete_image` does nothing.
+
+### `enqueue_comment_email` — `engine/app/email/services.py`
+
+```python
+def enqueue_comment_email(comment_id: int) -> None:
+    """Queue the email to the trail author about a new comment (REQ-53). C2 calls it after the comment is committed.
+
+    The job (``send_comment_email``) loads the comment itself; it sends nothing when the commenter is the trail author
+    (decision K1). Retries: 3 times at 10, 30 and 60 seconds (``conventions.md`` §6). The job is idempotent per comment id.
+
+    Returns:
+        None. If the queue (Redis) is unreachable the error is logged and swallowed: a failed email never fails or
+        rolls back the already saved comment.
+
+    Raises:
+        ValueError: ``comment_id`` is not a positive integer.
+    """
+```
+
+**Stub:** validates the id, logs `INFO email stub: comment email for comment=<id>`, returns `None`.
+
+### Answers to C3's "expected" rows (C1 confirms)
+
+| Row | Answer |
+|---|---|
+| `verify_socket_token` | Confirmed; the parameter is `str \| None` (wider than `str`). |
+| `upload_image` | Confirmed, returns the URL. Extra keyword-only `owner_id` (default: current user). Raises 413 / 415 / 422. |
+| `delete_image` | Confirmed, idempotent. |
+| `@login_required`, `@role_required` | Confirmed. `role_required` takes several roles; roles do not imply each other. `get_current_user()` as assumed. |
+| `db-schema.md` OPEN on `image_url` | Closed: `image_url` stays a URL (see C1 `images`). C3 may remove the note. |
+| `websocket-events.md` §5.2 OPEN on a bell entry | Closed: email and WebSocket event only. C3 may remove the note. |
+
+### What C1 calls from others
+
+| Owner | Function | When |
+|---|---|---|
+| C3 | `emit_to_admins("role_request.created", ...)` | after an author request is committed |
+| C3 | `emit_to_user(id, "role_request.reviewed", ...)`, `emit_to_admins(...)` | after approve / reject is committed |
+| C3 | `disconnect_user(user_id)` (if the team agrees, `websocket-events.md` §4) | after an account is deleted |
+| C2 | `invalidate_trail_caches()` | after an account is deleted (cascade bypasses C2's services, REQ-60) |
+| C4 | `get_redis()`, `get_queue()` | blacklist and lockout keys; email jobs |
+
+Decision: a role request decision sends the email (REQ-18) and the WebSocket event only. No `notifications` entry is
+created (the spec asks for no bell entry); C3's OPEN in `websocket-events.md` §5.2 is closed this way.
+
+### React — `client/src/features/auth/`
+
+```ts
+// tokenStorage.ts: the only place that touches localStorage for the token (decision P9).
+export function getToken(): string | null;
+export function setToken(token: string): void;
+export function clearToken(): void;
+
+// AuthProvider.tsx / useAuth.ts: mounted in app/providers.tsx.
+export interface AuthContextValue {
+  user: User | null;          // from GET /api/auth/me; null when logged out
+  isLoading: boolean;         // true while the stored token is being checked at start
+  login(email: string, password: string): Promise<void>;
+  logout(): Promise<void>;    // POST /api/auth/logout, then clearToken()
+  refreshUser(): Promise<void>; // call after role_request.reviewed
+}
+export function useAuth(): AuthContextValue;
+
+// ProtectedRoute.tsx: logged-in users only, otherwise redirect to /login. RoleRoute.tsx: also checks user.role.
+export function ProtectedRoute(): JSX.Element;
+export function RoleRoute(props: { roles: Role[] }): JSX.Element;
+```
+
+`User` and `Role` types match the user object in `api/auth.md`. **Stub:** `AuthProvider` renders its children (already
+in the skeleton). `useAuth`, `ProtectedRoute` and `RoleRoute` are NOT in the skeleton yet: C1 adds them in T-1.3
+(before C2's T-1.7). Until then `useAuth` returns `user: null`, `isLoading: false` and functions that reject with
+"not implemented".
+
 
 ## C3 Nikola
 
