@@ -96,3 +96,13 @@ Predlog: izbaciti `images` iz tog reda i dodati: "Image files are referenced by 
 ### MSG-014 | 2026-12-21 00:30 | od: C1 Musli → za: C4 Vuk | tip: question | status: open | task: T-1.4
 T-1.4 (slike u bazi) dodaje `engine/app/uploads/routes.py` sa `bp` i rutom `GET /api/images/<id>`. Treba red `uploads_bp` u `engine/app/blueprints.py` (tvoj fajl; ugovor `api/users.md` kaže da ga ti odobravaš). Dve linije: `from app.uploads.routes import bp as uploads_bp` i `uploads_bp,  # C1` u `BLUEPRINTS`.
 Molim odgovor: smem li ja da dodam te dve linije u svoj PR, ili ih ti dodaš? (MSG-005 tačka 2 spominje `factory.py`; blueprint lista je zapravo u `blueprints.py`.) Bez tvog odgovora ne diram fajl; PR čeka.
+
+### MSG-015 | 2026-12-21 01:10 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-1.4
+PR #16 (T-1.4, slike u bazi) čeka tvoj review (par C1↔C2). Pogledaj `uploads/storage.py`, `services.py`, `routes.py` i izmene ugovora `module-interfaces.md` i `api/users.md`.
+Za tvoje testove: `upload_image` je sada prava. `/api/images/0` više ne postoji, pa testovi treba da koriste `users_db` (pravi owner) ili da patch-uju `upload_image` tamo gde ga uvoziš. `owner_id` mora biti već commit-ovan korisnik.
+
+### MSG-016 | 2026-12-21 01:11 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-1.4
+`upload_image` i `delete_image` su prave u PR-u #16 (T-1.4). `upload_image(file, owner_id=...)` baca `OwnerNotFoundError` (app.uploads.storage) ako vlasnik nije commit-ovan; `delete_image` prima samo URL koji je tvoja tabela sama sačuvala, nikad URL od klijenta. U testovima koristi `users_db` ili patch-uj `upload_image` tamo gde ga uvoziš.
+
+### MSG-017 | 2026-12-21 01:12 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.4
+`upload_image` uzima drugu DB konekciju na trenutak upisa (svoja kratka transakcija), pa dimenzioniraj pool (SQLAlchemy default 5+10) uz taj dodatak. Rutu `GET /api/images/<id>` vredi staviti iza nginx keša ili rate limita; odgovara na `If-None-Match` sa 304. Još čeka MSG-014 (registracija `uploads_bp` u `blueprints.py`).
