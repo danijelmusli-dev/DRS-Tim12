@@ -249,7 +249,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 **Prihvatanje iteracije:** svi T-2.x `done`; demo prolazi.
 
 ### T-2.1 · Profil i slika profila
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.1-profile` · **Status:** review (PR #22)
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.1-profile` · **Status:** done (PR #22)
 - **REQ:** REQ-20, REQ-21
 - **Opis:** pregled i izmena svih podataka profila (email jedinstven), upload avatara preko `upload_image`; stranica profila.
 - **Zavisnosti:** blokiran od T-1.2, T-1.4.
