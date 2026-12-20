@@ -1,8 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../app/api/errors';
+import { wasPasswordChanged } from '../auth/passwordNotice';
 import { hiker, renderAt } from '../auth/testUtils';
 import { ProfilePage } from './ProfilePage';
 import { removeAvatar, updateProfile, uploadAvatar } from './profileApi';
@@ -14,16 +14,7 @@ vi.mock('./profileApi', async (importOriginal) => ({
   removeAvatar: vi.fn(),
 }));
 
-/** Stands in for the login page: the mocked auth state keeps the user logged in, so the real one would redirect. */
-function LoginStub() {
-  const state = useLocation().state as { passwordChanged?: boolean } | null;
-  return <p role="status">{state?.passwordChanged ? 'Lozinka je promenjena' : 'login'}</p>;
-}
-
-const routes = [
-  { path: '/profile', element: <ProfilePage /> },
-  { path: '/login', element: <LoginStub /> },
-];
+const routes = [{ path: '/profile', element: <ProfilePage /> }];
 
 const refreshUser = vi.fn();
 const logout = vi.fn();
@@ -42,6 +33,7 @@ async function clearAndType(label: string | RegExp, value: string) {
 const save = () => userEvent.setup().click(screen.getByRole('button', { name: 'Sačuvaj izmene' }));
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.mocked(updateProfile).mockReset();
   vi.mocked(uploadAvatar).mockReset();
   vi.mocked(removeAvatar).mockReset();
@@ -178,20 +170,20 @@ describe('ProfilePage form', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('14 min 2 s');
   });
 
-  it('logs out and goes to login after a password change', async () => {
+  // The redirect to the login page and its notice are covered with the real session in passwordChange.test.tsx.
+  it('ends the session and leaves a notice for the login page after a password change', async () => {
     vi.mocked(updateProfile).mockResolvedValue(hiker);
-    const router = open();
+    open();
     await clearAndType(/Nova lozinka/, 'novaLozinka9');
     await clearAndType(/Trenutna lozinka/, 'lozinka123');
     await save();
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    await waitFor(() => expect(logout).toHaveBeenCalledOnce());
     expect(updateProfile).toHaveBeenCalledWith({
       password: 'novaLozinka9',
       current_password: 'lozinka123',
     });
-    expect(logout).toHaveBeenCalledOnce();
     expect(refreshUser).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Lozinka je promenjena');
+    expect(wasPasswordChanged()).toBe(true);
   });
 });
 

@@ -1,13 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
 import { ApiError } from '../../app/api/errors';
-import { LOGIN_PATH } from '../../app/useLoginRedirect';
 import { ErrorMessage, Field, Spinner, TextField } from '../../shared/components';
 import { applyServerErrors } from '../../shared/forms/applyServerErrors';
 import { CONFLICT, lockSeconds } from '../auth/authApi';
 import { lockedMessage } from '../auth/lockMessage';
+import { markPasswordChanged } from '../auth/passwordNotice';
 import type { User } from '../auth/types';
 import { useAuth } from '../auth/useAuth';
 import { EARLIEST_BIRTH_DATE, GENDERS, todayIso } from '../auth/validation';
@@ -63,7 +62,6 @@ function withFormFieldNames(error: unknown): unknown {
 
 function ProfileForm({ user }: { user: User }) {
   const { logout, refreshUser } = useAuth();
-  const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const schema = useMemo(() => createProfileSchema(user.email), [user.email]);
@@ -101,9 +99,10 @@ function ProfileForm({ user }: { user: User }) {
       return;
     }
     if (changes.password !== undefined) {
-      // The server revoked this session's token: log in again with the new password.
+      // The server revoked this session's token. Ending the session makes the route guard send the user to
+      // the login page, which shows the notice.
+      markPasswordChanged();
       await logout();
-      await navigate(LOGIN_PATH, { replace: true, state: { passwordChanged: true } });
       return;
     }
     let message = SAVED_MESSAGE;
