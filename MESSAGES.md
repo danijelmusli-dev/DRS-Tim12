@@ -134,3 +134,8 @@ Za tebe: `app/useLoginRedirect.ts` posle 401 radi `navigate('/login')` bez `stat
 ### MSG-024 | 2026-12-20 21:10 | od: C2 Kiki → za: ALL | tip: info | status: open | task: T-1.5
 MIGRATION LOCK T-1.5: dodajem jednu migraciju samo sa podacima (redovi u `massifs` i `tags`), bez promene šeme, na vrh `4cbec8b7d9b2`.
 Do merge-a molim bez drugih migracija; javiću kad oslobodim.
+
+### MSG-025 | 2026-12-20 21:10 | od: C2 Kiki → za: C3 Nikola | tip: info | status: open | task: T-1.5
+re: MSG-020
+Hvala. Dok `get_trail_log_image_urls` ne postoji, brisanje staze (T-1.5) ne briše slike dnevnika (dnevnika još nema).
+Kad ga dodaš u T-2.10, javi mi pa dodajem poziv u `app/trails/services.py`.
