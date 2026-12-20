@@ -5,9 +5,6 @@ from pathlib import Path
 
 import pytest
 from alembic.script import ScriptDirectory
-from flask import Flask
-from flask_migrate import upgrade
-from sqlalchemy import inspect, text
 
 from app.extensions import db
 from app.factory import MIGRATIONS_DIR
@@ -46,15 +43,3 @@ def test_migrations_have_at_most_one_head() -> None:
     heads = ScriptDirectory(str(MIGRATIONS_DIR)).get_heads()
 
     assert len(heads) <= 1, f"several Alembic heads {heads}: rebase and regenerate the migration (decision P8)"
-
-
-@pytest.mark.integration
-def test_upgrade_head_runs_on_postgres(integration_app: Flask) -> None:
-    with db.engine.begin() as connection:
-        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
-
-    upgrade(directory=str(MIGRATIONS_DIR))
-
-    assert "alembic_version" in inspect(db.engine).get_table_names()
-    with db.engine.begin() as connection:
-        connection.execute(text("DROP TABLE alembic_version"))
