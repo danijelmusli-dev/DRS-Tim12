@@ -158,6 +158,20 @@ def enqueue_comment_email(comment_id: int) -> None:
 | `db-schema.md` OPEN on `image_url` | Closed: `image_url` stays a URL (see C1 `images`). C3 may remove the note. |
 | `websocket-events.md` §5.2 OPEN on a bell entry | Closed: email and WebSocket event only. C3 may remove the note. |
 
+### `seed` — `engine/app/users/seed.py`
+
+```python
+def seed(env: Mapping[str, str] | None = None) -> None: ...
+class SeedConfigError(RuntimeError): ...
+```
+
+Creates one `admin`, one `author` and one `hiker` demo account (REQ-76) for the emails and passwords in the environment:
+`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AUTHOR_EMAIL`, `SEED_AUTHOR_PASSWORD`, `SEED_HIKER_EMAIL`,
+`SEED_HIKER_PASSWORD` (no defaults in code). Running it again changes nothing: an existing email is skipped and its
+password is never overwritten. A missing or blank variable raises `SeedConfigError` listing all of them, and nothing is
+created. Needs a Flask app context. C4's `scripts/seed.py` calls `app.users.seed.seed()` first (other modules'
+seeds reference users); the six variables belong in `.env.example` (C4).
+
 ### What C1 calls from others
 
 | Owner | Function | When |
