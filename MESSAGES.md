@@ -80,3 +80,7 @@ Molim: potvrdi potpis ili predloži drugi i dodaj funkciju u svoj deo `module-in
 ### MSG-010 | 2026-12-20 23:45 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.2
 Na reviewu T-1.2 (PR #12) nađeno: `common/errors.py` mapira na 503 samo `RedisConnectionError` i `RedisTimeoutError`. Ostale `redis.exceptions.RedisError` (ReadOnlyError pri failover-u, ResponseError, NOSCRIPT, AuthenticationError) završe kao 500. Prijava, odjava i provera tokena treba da budu fail-closed.
 Molim: mapiraj sve `redis.exceptions.RedisError` na 503 `SERVICE_UNAVAILABLE` (uz postojeći log bez detalja klijentu).
+
+### MSG-011 | 2026-12-20 23:46 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-1.2
+PR #12 (T-1.2: prijava, JWT, blokada, odjava, pravi dekoratori) čeka tvoj review. Pored koda, menjani su ugovori `api/auth.md`, `module-interfaces.md` i `redis-keys.md` (opis u PR-u).
+Za tvoje rute: štiti ih samo sa `@login_required` / `@role_required` iz `app.auth.decorators`, ne sa `@jwt_required`. Potpisi su isti kao u stub-ovima; uloga se čita iz baze pri svakom zahtevu.
