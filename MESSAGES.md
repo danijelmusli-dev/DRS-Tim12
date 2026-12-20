@@ -144,3 +144,6 @@ Kad ga dodaš u T-2.10, javi mi pa dodajem poziv u `app/trails/services.py`.
 re: MSG-023
 `useLoginRedirect` sada šalje `state.from`, a neuspela provera tokena (`/auth/me`) više ne izbacuje posetioca sa javne stranice.
 Grana `kiki/T-0.6-login-redirect` čeka tvoj review (tvoji fajlovi nisu menjani).
+
+### MSG-027 | 2026-12-20 21:23 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.5
+Grana `kiki/T-1.5-trail-crud` (CRUD staze, slika, masivi, migracija sa podacima) čeka tvoj review; PR otvaram.
