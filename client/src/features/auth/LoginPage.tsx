@@ -17,6 +17,7 @@ const FIELDS = ['email', 'password'] as const;
 interface LoginLocationState {
   from?: { pathname: string; search?: string };
   registered?: boolean;
+  passwordChanged?: boolean;
 }
 
 const AUTH_PAGES = [LOGIN_PATH, REGISTER_PATH];
@@ -69,6 +70,9 @@ export function LoginPage() {
     <section>
       <h1>Prijava</h1>
       {state?.registered && <p role="status">Nalog je napravljen. Prijavite se.</p>}
+      {state?.passwordChanged && (
+        <p role="status">Lozinka je promenjena. Prijavite se novom lozinkom.</p>
+      )}
       <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
         <ErrorMessage message={formError} />
         <TextField

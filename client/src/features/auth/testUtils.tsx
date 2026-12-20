@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { createMemoryRouter, type RouteObject } from 'react-router';
+import { createMemoryRouter, type InitialEntry, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AuthContext, type AuthContextValue, loggedOutValue } from './AuthContext';
 import type { User } from './types';
@@ -20,9 +20,9 @@ export const hiker: User = {
   created_at: '2026-12-10T09:00:00Z',
 };
 
-/** Renders `routes` with a fixed auth state, starting at `path`. */
+/** Renders `routes` with a fixed auth state, starting at `path` (or at a location with `state`). */
 export function renderAt(
-  path: string,
+  path: InitialEntry,
   routes: RouteObject[],
   auth: Partial<AuthContextValue> = {},
   wrap: (children: ReactNode) => ReactNode = (children) => children,

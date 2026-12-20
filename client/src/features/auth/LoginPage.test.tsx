@@ -92,4 +92,9 @@ describe('LoginPage', () => {
     renderAt('/login', routes, { user: hiker });
     expect(screen.getByText('home')).toBeInTheDocument();
   });
+
+  it('tells the user that the password was changed', () => {
+    renderAt({ pathname: '/login', state: { passwordChanged: true } }, routes);
+    expect(screen.getByRole('status')).toHaveTextContent('Lozinka je promenjena');
+  });
 });
