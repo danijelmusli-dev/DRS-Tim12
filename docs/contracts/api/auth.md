@@ -39,7 +39,10 @@ Returned by register, login and `GET /api/auth/me`. Never contains `password_has
 | `street` | required, trimmed, 1–150 characters |
 | `street_number` | required, trimmed, 1–20 characters (e.g. `12a`, `bb`) |
 
-Control characters are rejected in every text field. Unknown fields are rejected (`422`).
+Rejected in every text field and in the password: control characters, unpaired surrogates, invisible format characters
+(zero-width, right-to-left override) and line or paragraph separators. Unknown fields are rejected (`422`).
+The email local part has no leading, trailing or doubled dot and the last domain label is 2-63 letters. `birth_date`
+must be written exactly `YYYY-MM-DD`.
 
 ## POST `/api/auth/register`: registration
 
@@ -53,6 +56,9 @@ Control characters are rejected in every text field. Unknown fields are rejected
 | 422 | `VALIDATION_ERROR` | Field rules; `details` lists fields |
 
 The password is hashed with argon2id before storing (REQ-70) and never returned or logged.
+
+Accepted risk: register has no rate limit and hashes (about 64 MiB, 3 passes) before the unique check, so a flood of
+requests costs CPU and memory. A Redis limiter can be added later; it is not in the spec.
 
 ## POST `/api/auth/login`: login
 
