@@ -37,7 +37,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - `git show origin/coord:TASKS.md` i `git show origin/coord:MESSAGES.md` rade.
 
 ### T-0.2 · Branch protection za `main` i `coord`
-- **Vlasnik:** C1 Musli · **Grana:** — (podešavanje na GitHub-u) · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** — (podešavanje na GitHub-u) · **Status:** done (`main` zaštićen 2026-12-20; CI check-ovi se dodaju posle T-0.5)
 - **REQ:** — (proces)
 - **Opis:** `main`: obavezan PR, najmanje 1 odobrenje, poništavanje odobrenja posle novog push-a, obavezni CI check-ovi iz T-0.5, zabranjen force push i brisanje. `coord`: zabranjen force push i brisanje, bez obaveznog PR-a.
 - **Zavisnosti:** blokiran od T-0.1; za obavezne check-ove blokiran od T-0.5 (prvo se uključi PR + odobrenje, check-ovi se dodaju kad CI postoji).
@@ -92,7 +92,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - Test: ruta koju izvozi stub `features/*/routes.tsx` pojavljuje se u ruteru bez izmene `app/`.
 
 ### T-0.7 · Ugovori i stub-ovi: identitet (C1)
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-0.7-contracts-identity` · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-0.7-contracts-identity` · **Status:** in-progress
 - **REQ:** REQ-08–REQ-21 (ugovor)
 - **Opis:** `api/auth.md`, `api/users.md`; tabele korisnika, zahteva za ulogu i slika u `db-schema.md`; svoje Redis ključeve; u `module-interfaces.md`: `login_required`, `role_required`, `verify_socket_token`, `upload_image`, `enqueue_comment_email` kao stub-ovi u kodu; na klijentu ugovor `features/auth/tokenStorage.ts` (`getToken`, `setToken`, `clearToken`) koji koristi C2 interceptor (P9; stub fajl pravi T-0.6, P10).
 - **Zavisnosti:** blokiran od T-0.3; blokira T-1.1+.
