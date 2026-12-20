@@ -1,7 +1,10 @@
 """Handshake and trail subscription handlers, without a server (websocket-events.md §3 and §4)."""
 
+import subprocess
+import sys
 import threading
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -285,3 +288,26 @@ def test_subscribe_reports_an_unavailable_dependency(
 
 def test_id_beyond_the_column_type_is_not_queried() -> None:
     assert trails.trail_exists(trails.MAX_TRAIL_ID + 1) is False
+
+
+REGISTRATION_SCRIPT = """
+from app.extensions import socketio
+from app.factory import create_app
+
+create_app(env={env!r})
+print(",".join(sorted(socketio.server.handlers["/"])))
+"""
+
+
+def test_create_app_registers_the_handlers(unit_env: dict[str, str]) -> None:
+    """In a fresh interpreter: this module imports the handlers itself, which would hide a missing import in the app."""
+    result = subprocess.run(  # noqa: S603 (own interpreter, constant script)
+        [sys.executable, "-c", REGISTRATION_SCRIPT.format(env=unit_env)],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "connect,disconnect,trail.subscribe,trail.unsubscribe"

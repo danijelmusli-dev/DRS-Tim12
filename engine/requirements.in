@@ -7,7 +7,7 @@ flask-sqlalchemy
 sqlalchemy
 flask-migrate
 flask-jwt-extended
-flask-socketio
+flask-socketio  # app/realtime/control.py wraps a private python-socketio method: run tests/realtime after an upgrade
 flask-cors
 marshmallow
 argon2-cffi

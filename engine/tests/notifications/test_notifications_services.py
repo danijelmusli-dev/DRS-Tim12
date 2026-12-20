@@ -233,11 +233,33 @@ def test_database_errors_do_not_print_the_parameters(
     assert "secret text" not in str(raised.value)
 
 
-def test_job_timeout_while_announcing_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
-    row = SimpleNamespace(
-        id=1, user_id=8, type="trail_log", trail_id=None, log_id=None, message="x", payload={},
+def _row(user_id: int) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=user_id, user_id=user_id, type="trail_log", trail_id=None, log_id=None, message="x", payload={},
         is_read=False, read_at=None, created_at=datetime(2026, 12, 10, tzinfo=UTC),
     )  # fmt: skip
+
+
+@pytest.mark.parametrize(("answers", "reached"), [([True, True], [1, 2, 3]), ([True, False], [1, 2]), ([False], [1])])
+def test_announcing_stops_when_redis_stops_answering(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, answers: list[bool], reached: list[int]
+) -> None:
+    sent: list[int] = []
+    remaining = iter(answers)
+    monkeypatch.setattr(repository, "insert_for_followers", lambda trail_id, **values: [_row(1), _row(2), _row(3)])
+    monkeypatch.setattr(repository, "unread_counts", lambda user_ids: {})
+    monkeypatch.setattr(services, "emit_to_user", lambda user_id, event, payload: sent.append(user_id))
+    monkeypatch.setattr(services, "is_queue_reachable", lambda: next(remaining))
+
+    assert _notify() == 3  # every row is stored, whoever was reached
+
+    assert sent == reached
+    skipped = 3 - len(reached)
+    assert (f"{skipped} notifications are stored but not announced" in caplog.text) is (skipped > 0)
+
+
+def test_job_timeout_while_announcing_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = _row(8)
 
     def time_out(*_: object) -> None:
         raise JobTimeoutException

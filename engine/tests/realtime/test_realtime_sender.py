@@ -10,7 +10,11 @@ import pytest
 from flask import Flask
 
 from app.extensions import socketio
+from app.infra.redis import SOCKET_TIMEOUT_S
 from app.realtime import emit
+
+PUBLISH_ATTEMPTS = 2  # python-socketio tries a publish twice
+TIMING_MARGIN_S = 2
 
 
 @pytest.fixture(autouse=True)
@@ -72,13 +76,27 @@ def test_publisher_url_gets_short_timeouts(url: str, expected: dict[str, list[st
 
 
 def test_unreachable_redis_is_logged_as_error_and_returns_quickly(app: Flask, caplog: pytest.LogCaptureFixture) -> None:
+    calls = 2
+    # Linux refuses the connection at once; Windows needs about SOCKET_TIMEOUT_S for every attempt.
+    longest_s = calls * PUBLISH_ATTEMPTS * SOCKET_TIMEOUT_S + TIMING_MARGIN_S
     started = time.monotonic()
 
     with app.app_context():
         emit.emit_to_user(5, "notification.created", {"secret_value": "do-not-log-me"})
         emit.disconnect_user(5)
 
-    assert time.monotonic() - started < 5
+    assert time.monotonic() - started < longest_s
     errors = [record for record in caplog.records if record.levelno == logging.ERROR]
     assert any("Cannot publish to redis" in record.getMessage() for record in errors)
     assert "do-not-log-me" not in caplog.text
+
+
+def test_queue_is_not_reachable_without_redis(app: Flask) -> None:
+    with app.app_context():
+        assert emit.is_queue_reachable() is False
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("integration_app")
+def test_queue_is_reachable_with_redis() -> None:
+    assert emit.is_queue_reachable() is True
