@@ -36,3 +36,5 @@ typing-extensions==4.16.0
     # via
     #   -c requirements.txt
     #   mypy
+websocket-client==1.9.2
+    # via -r requirements-dev.in

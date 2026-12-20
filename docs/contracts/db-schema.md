@@ -258,9 +258,7 @@ Derived values (never stored, computed from rows, so editing or deleting a log c
 
 > OPEN: the duration and distance limits (1 min – 7 days, 0 – 1000 km) are not in the spec; chosen as sanity bounds.
 
-> OPEN: images are in the database (decision O3), but this table stores the URL that `upload_image` returns
-> (work-split signature `upload_image(file) -> url`). If C1 returns an image id instead, this becomes
-> `image_id INTEGER NULL` FK → `images.id` `ON DELETE SET NULL`. C1 confirms.
+> RESOLVED (C1, T-0.7): `upload_image` returns a URL, so `image_url` stays (images are in the database, decision O3).
 
 ### `follows` — trail following (REQ-33, REQ-34, REQ-45)
 

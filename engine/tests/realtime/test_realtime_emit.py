@@ -1,4 +1,4 @@
-"""Stub behaviour of emit_to_user / emit_to_admins / emit_to_trail (module-interfaces.md, C3)."""
+"""emit_to_user / emit_to_admins / emit_to_trail / disconnect_user (module-interfaces.md, C3)."""
 
 import inspect
 import logging
@@ -10,8 +10,9 @@ from typing import Any
 import pytest
 
 from app.realtime import emit
-from app.realtime.emit import emit_to_admins, emit_to_trail, emit_to_user
-from app.realtime.events import ServerEvent
+from app.realtime.control import DISCONNECT_CONTROL_EVENT
+from app.realtime.emit import disconnect_user, emit_to_admins, emit_to_trail, emit_to_user
+from app.realtime.events import SERVER_EVENTS, ServerEvent
 
 VALID_PAYLOAD = {"trail_id": 42, "trail_name": "Šar-planina", "occurred_at": "2026-12-10T12:30:00Z"}
 
@@ -31,33 +32,88 @@ def test_signatures_match_contract() -> None:
     )
 
 
+class Recorder:
+    """Stands in for a ``SocketIO`` instance and records what would be sent."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, dict[str, Any], str]] = []
+
+    def emit(self, event: str, payload: dict[str, Any], *, to: str) -> None:
+        self.sent.append((event, payload, to))
+
+
+@pytest.fixture(autouse=True)
+def recorder(monkeypatch: pytest.MonkeyPatch) -> Recorder:
+    fake = Recorder()
+    monkeypatch.setattr(emit, "_sender", lambda: fake)
+    return fake
+
+
 @pytest.mark.parametrize(("name", "send", "room"), EMITTERS, ids=IDS)
 @pytest.mark.parametrize("event", list(ServerEvent))
-def test_every_known_event_returns_none_and_logs_room(
-    caplog: pytest.LogCaptureFixture,
+def test_every_known_event_is_sent_to_its_room(
+    recorder: Recorder,
     name: str,
     send: Callable[[str, dict[str, Any]], None],
     room: str,
     event: ServerEvent,
 ) -> None:
-    with caplog.at_level(logging.INFO, logger=emit.__name__):
-        send(event, dict(VALID_PAYLOAD))  # returns None (checked by mypy)
-    assert f"realtime stub: emit {event.value} to {room}" in caplog.text
+    send(event, dict(VALID_PAYLOAD))  # returns None (checked by mypy)
+    assert recorder.sent == [(event, VALID_PAYLOAD, room)]
 
 
 @pytest.mark.parametrize(("name", "send", "room"), EMITTERS, ids=IDS)
-def test_plain_string_event_is_accepted(name: str, send: Callable[[str, dict[str, Any]], None], room: str) -> None:
+def test_plain_string_event_is_accepted(
+    recorder: Recorder, name: str, send: Callable[[str, dict[str, Any]], None], room: str
+) -> None:
     send("storm.alert", {})
+    assert [(event, to) for event, _, to in recorder.sent] == [("storm.alert", room)]
 
 
-def test_log_contains_payload_keys_but_not_values(caplog: pytest.LogCaptureFixture) -> None:
-    payload = {"user": {"email": "marko@example.com"}, "request_id": 987654321}
-    with caplog.at_level(logging.INFO, logger=emit.__name__):
-        emit_to_admins("role_request.created", payload)
-    assert "request_id" in caplog.text
-    assert "user" in caplog.text
-    assert "marko@example.com" not in caplog.text
-    assert "987654321" not in caplog.text
+def test_occurred_at_is_added_without_changing_the_callers_dict(recorder: Recorder) -> None:
+    payload = {"trail_id": 42}
+    before = datetime.now(UTC).replace(microsecond=0)
+
+    emit_to_trail(42, "storm.alert", payload)
+
+    assert payload == {"trail_id": 42}
+    occurred_at = recorder.sent[0][1]["occurred_at"]
+    assert occurred_at.endswith("Z")
+    assert before <= datetime.fromisoformat(occurred_at) <= datetime.now(UTC)
+
+
+def test_given_occurred_at_is_kept(recorder: Recorder) -> None:
+    emit_to_admins("storm.alert", {"occurred_at": "2020-01-01T00:00:00Z"})
+    assert recorder.sent[0][1] == {"occurred_at": "2020-01-01T00:00:00Z"}
+
+
+def test_disconnect_user_sends_the_control_message(recorder: Recorder) -> None:
+    disconnect_user(5)
+    assert recorder.sent == [(DISCONNECT_CONTROL_EVENT, {}, "user:5")]
+    assert DISCONNECT_CONTROL_EVENT not in SERVER_EVENTS
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, None, "42", True])
+def test_disconnect_user_rejects_a_bad_id(recorder: Recorder, bad_id: Any) -> None:
+    with pytest.raises(ValueError, match="user_id must be a positive integer"):
+        disconnect_user(bad_id)
+    assert recorder.sent == []
+
+
+def test_send_failure_is_logged_without_values_and_not_raised(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail() -> Recorder:
+        raise ConnectionError("redis://:secret-password@host marko@example.com")
+
+    monkeypatch.setattr(emit, "_sender", fail)
+    emit_to_admins("role_request.created", {"user": {"email": "marko@example.com"}, "request_id": 987654321})
+    disconnect_user(5)
+
+    assert [record.levelno for record in caplog.records] == [logging.ERROR, logging.ERROR]
+    assert "role_request.created to admins: ConnectionError" in caplog.text
+    for secret in ("marko@example.com", "987654321", "secret-password"):
+        assert secret not in caplog.text
 
 
 @pytest.mark.parametrize(("name", "send", "room"), EMITTERS, ids=IDS)

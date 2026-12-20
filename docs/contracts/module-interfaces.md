@@ -403,8 +403,26 @@ def emit_to_trail(trail_id: int, event: str, payload: JsonDict) -> None:
 
 Allowed `event` values are listed in `websocket-events.md` §7; the set is checked in code (no free strings).
 
-**Stub:** each function logs `INFO realtime stub: emit <event> to <room>` with the payload keys only (no personal data) and
-returns `None`. It still raises `ValueError` for an unknown event, so callers' tests catch typos early.
+**Implemented (T-1.8).** The web process sends through the app's Socket.IO server, other processes publish to the
+Redis message queue. Callers need `REDIS_URL` (app config or environment), nothing else. With Redis unreachable a call
+logs at ERROR level and returns after a few seconds (about 10 s at worst in the web process).
+
+### `disconnect_user` — `engine/app/realtime/emit.py`
+
+```python
+def disconnect_user(user_id: int) -> None:
+    """Close every open socket of one user. C1 calls it after an account is deleted (and the delete is committed).
+
+    Works from any process. The client gets a server-side disconnect and does not reconnect by itself.
+
+    Raises:
+        ValueError: ``user_id`` is not a positive integer.
+        Never raises for Redis / Socket.IO failures (logged at ERROR level; outside the web process the sockets then
+        stay open).
+
+    Idempotency: yes; a user with no open socket is a no-op.
+    """
+```
 
 ### `create_notification` — `engine/app/notifications/services.py`
 

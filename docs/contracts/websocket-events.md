@@ -43,9 +43,10 @@
    - Redis unavailable while checking the blacklist → refused the same way (fail-closed; detail only in server log).
 4. The client never chooses `user:{id}` or `admins`; the server assigns them. No client event can join them.
 
-> OPEN: a connection that was accepted keeps working until it disconnects, even if the token is blacklisted later (logout
-> in another tab) or expires. Proposal: on logout the client disconnects its own socket; the server re-checks the token on
-> every `trail.subscribe`. Revoking open sockets on logout from another device is not planned. Team confirms.
+> RESOLVED (T-1.8): an accepted connection is not closed when its token is later blacklisted or expires. On logout the
+> client disconnects its own socket. The server keeps the token in memory per socket, checks it again on every
+> `trail.subscribe` (ack `UNAUTHORIZED` if it is no longer valid) and forgets it on disconnect. Sockets are not revoked
+> on logout from another device.
 
 ## 4. Rooms
 
@@ -59,20 +60,24 @@ Client → server events (the only ones the client may send):
 
 | Event | Payload | Ack (callback) |
 |---|---|---|
-| `trail.subscribe` | `{ "trail_id": 42 }` | `{ "ok": true }` or `{ "ok": false, "error": { "code": "NOT_FOUND" \| "VALIDATION_ERROR" \| "UNAUTHORIZED", "message": "..." } }` |
+| `trail.subscribe` | `{ "trail_id": 42 }` | `{ "ok": true }` or `{ "ok": false, "error": { "code": "NOT_FOUND" \| "VALIDATION_ERROR" \| "UNAUTHORIZED" \| "SERVICE_UNAVAILABLE", "message": "..." } }` |
 | `trail.unsubscribe` | `{ "trail_id": 42 }` | `{ "ok": true }` |
 
 - `trail_id` must be a positive integer; anything else → `VALIDATION_ERROR`.
 - A socket may be in at most 20 `trail:*` rooms; more → `VALIDATION_ERROR` (protects the server from a client loop).
+  Subscribing again to a trail the socket is already in takes no new place.
+- `trail.unsubscribe` with an invalid `trail_id` also gets `VALIDATION_ERROR`; leaving a room twice is `{ "ok": true }`.
+- The database or Redis being unreachable during `trail.subscribe` → `SERVICE_UNAVAILABLE`; the connection stays open
+  and the client may retry later.
 - Followers get their per-user notifications in `user:{id}`, whether or not the trail page is open (REQ-34).
 
 > OPEN: `trail:{id}` is defined as "viewers of the trail page", not "followers". Followers are notified through
 > `notification.created` in `user:{id}`. Plan rada said "soba pratilaca staze"; the viewer room also refreshes the log list
 > for non-followers who have the page open (REQ-30). Team confirms.
 
-> OPEN: should a role change (hiker → author, or a deleted user) drop the user's open sockets? Proposal: C1 calls
-> `emit_to_user(user_id, "role_request.reviewed", ...)`; the client refreshes `/auth/me`. On user delete, C1 calls
-> `disconnect_user(user_id)` (C3, to be added if the team agrees).
+> RESOLVED (T-1.8): a role change does not drop sockets: C1 calls `emit_to_user(user_id, "role_request.reviewed", ...)`
+> and the client refreshes `/auth/me`. After deleting an account C1 calls `disconnect_user(user_id)`
+> (`module-interfaces.md`, section C3).
 
 ## 5. Server → client events
 
@@ -114,8 +119,7 @@ bell counter; every other event only refreshes data already on screen.
 
 `rejection_reason` is `null` when `status` is `approved`.
 
-> OPEN: the spec only asks for an email on a decision (REQ-18). If the requester should also get a toast and a bell
-> entry, C1 calls `create_notification(type="role_request_reviewed", ...)` too (one extra notification type). C1 decides.
+> RESOLVED (C1, T-0.7): no toast and no bell entry. A decision sends the email (REQ-18) and this WebSocket event only.
 
 ### 5.3 `trail.log.created` (REQ-30, REQ-34)
 

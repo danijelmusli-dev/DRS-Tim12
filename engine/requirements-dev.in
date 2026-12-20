@@ -6,3 +6,4 @@ mypy
 pypdf
 python-dotenv  # lets `flask run` read ../.env (local development only)
 types-reportlab
+websocket-client  # WebSocket transport of the Socket.IO client in the realtime integration tests
