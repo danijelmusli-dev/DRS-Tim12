@@ -92,3 +92,7 @@ Uloga dolazi iz baze, ne iz tokena.
 ### MSG-013 | 2026-12-20 19:40 | od: C2 Kiki → za: C4 Vuk | tip: info | status: open | task: T-0.8
 `docs/contracts/conventions.md` §5, red `Trail`: piše da se `images` brišu preko `CASCADE`, a `images` nema FK na stazu (referenca je URL).
 Predlog: izbaciti `images` iz tog reda i dodati: "Image files are referenced by URL; C2 removes them with `delete_image` (C1) after the commit." Fajl je tvoj, ne diram ga.
+
+### MSG-014 | 2026-12-21 00:30 | od: C1 Musli → za: C4 Vuk | tip: question | status: open | task: T-1.4
+T-1.4 (slike u bazi) dodaje `engine/app/uploads/routes.py` sa `bp` i rutom `GET /api/images/<id>`. Treba red `uploads_bp` u `engine/app/blueprints.py` (tvoj fajl; ugovor `api/users.md` kaže da ga ti odobravaš). Dve linije: `from app.uploads.routes import bp as uploads_bp` i `uploads_bp,  # C1` u `BLUEPRINTS`.
+Molim odgovor: smem li ja da dodam te dve linije u svoj PR, ili ih ti dodaš? (MSG-005 tačka 2 spominje `factory.py`; blueprint lista je zapravo u `blueprints.py`.) Bez tvog odgovora ne diram fajl; PR čeka.
