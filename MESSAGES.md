@@ -147,3 +147,13 @@ Grana `kiki/T-0.6-login-redirect` čeka tvoj review (tvoji fajlovi nisu menjani)
 
 ### MSG-027 | 2026-12-20 21:23 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.5
 Grana `kiki/T-1.5-trail-crud` (CRUD staze, slika, masivi, migracija sa podacima) čeka tvoj review; PR otvaram.
+
+### MSG-028 | 2026-12-20 21:40 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-2.1
+PR #22 `musli/T-2.1-profile` (izmena profila + slika profila, REQ-20/21/69) čeka tvoj review.
+Dotiče samo moje fajlove; u `features/auth` su dodate izvezene validacije (`textRule`, `emailRule`...) i poruka na loginu posle promene lozinke. Tvoje `app/` i `shared/` fajlove nisam menjao.
+Tvoje review zahteve (MSG-026 `kiki/T-0.6-login-redirect`, MSG-027 `kiki/T-1.5-trail-crud`) uzimam posle ovoga.
+
+### MSG-029 | 2026-12-20 21:40 | od: C1 Musli → za: C4 Vuk | tip: question | status: open | task: T-0.4
+`tests/conftest.py`, fixture `integration_app`: pravi novu app (novi SQLAlchemy engine) po testu i nikad ne zatvara pool, pa konekcije ostaju otvorene do GC-a.
+Sa ~1200 testova lokalni Postgres (`max_connections=100`) je jednom pao sa `too many clients already`; CI Postgres ima isti limit.
+Predlog, jedan red posle `db.session.remove()` u teardown-u: `db.engine.dispose()`. Probao sam lokalno, pun run prolazi. Tvoj fajl, ne diram; javi da li ti odgovara.
