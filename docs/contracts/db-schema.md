@@ -7,7 +7,94 @@
 Common rules for C3 tables: integer identity primary keys; timestamps `TIMESTAMPTZ` stored in UTC with `DEFAULT now()`;
 enumerations are `VARCHAR` + `CHECK` (no native PostgreSQL `ENUM`, so adding a value is a simple migration).
 
-<!-- Sections of C1, C2 and C4 are added by their owners. -->
+<!-- Sections of C2 and C4 are added by their owners. -->
+
+## C1 Musli
+
+Common rules as above (identity PKs, `TIMESTAMPTZ` UTC with `DEFAULT now()`, enumerations as `VARCHAR` + `CHECK`).
+
+### `users` — accounts (REQ-12, REQ-13, REQ-20, REQ-21)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `first_name` | `VARCHAR(50)` | no | | |
+| `last_name` | `VARCHAR(50)` | no | | |
+| `email` | `VARCHAR(254)` | no | | Stored lower-case |
+| `password_hash` | `VARCHAR(255)` | no | | argon2id (REQ-70). Never selected by other modules, never logged |
+| `birth_date` | `DATE` | no | | |
+| `gender` | `VARCHAR(16)` | no | | `male`, `female`, `other` |
+| `country` | `VARCHAR(100)` | no | | |
+| `street` | `VARCHAR(150)` | no | | |
+| `street_number` | `VARCHAR(20)` | no | | |
+| `role` | `VARCHAR(16)` | no | `'hiker'` | `hiker`, `author`, `admin` |
+| `avatar_url` | `VARCHAR(512)` | yes | `NULL` | `/api/images/{id}` returned by `upload_image` |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | "Joined the platform" date (REQ-54) |
+| `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set on every update |
+
+Constraints:
+
+- `uq_users_email`: `UNIQUE (email)`
+- `ck_users_email_lowercase`: `CHECK (email = lower(email))`
+- `ck_users_gender`: `CHECK (gender IN ('male','female','other'))`
+- `ck_users_role`: `CHECK (role IN ('hiker','author','admin'))`
+
+Indexes: `ix_users_role_created_at` on `(role, created_at DESC)` (admin list and counts, REQ-15, REQ-55).
+
+Other modules may read (read-only): `users.id`, `first_name`, `last_name`, `email`, `role`, `avatar_url`, `created_at`.
+Never `password_hash`. Writes only through C1's functions. Admin accounts are created by the seed script (REQ-13: the
+registration always creates a hiker).
+
+### `role_requests` — author role requests (REQ-14, REQ-17, REQ-19)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `user_id` | `INTEGER` | no | | Requester. FK → `users.id` `ON DELETE CASCADE` |
+| `status` | `VARCHAR(16)` | no | `'pending'` | `pending`, `approved`, `rejected` |
+| `rejection_reason` | `VARCHAR(500)` | yes | `NULL` | Required when `rejected` |
+| `reviewed_by` | `INTEGER` | yes | `NULL` | Admin. FK → `users.id` `ON DELETE SET NULL` |
+| `reviewed_at` | `TIMESTAMPTZ` | yes | `NULL` | |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+
+Constraints:
+
+- `ck_role_requests_status`: `CHECK (status IN ('pending','approved','rejected'))`
+- `ck_role_requests_decision`: `CHECK ((status = 'pending' AND reviewed_at IS NULL AND rejection_reason IS NULL) OR (status = 'approved' AND reviewed_at IS NOT NULL AND rejection_reason IS NULL) OR (status = 'rejected' AND reviewed_at IS NOT NULL AND rejection_reason IS NOT NULL))`
+
+Indexes:
+
+- `uq_role_requests_user_pending`: partial `UNIQUE (user_id) WHERE status = 'pending'`: one pending request per user,
+  enforced by the database (a double click cannot create two).
+- `ix_role_requests_status_created_at` on `(status, created_at)`: admin list.
+
+### `images` — image storage (decision O3, REQ-21, REQ-23, REQ-28, REQ-52)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK; public URL is `/api/images/{id}` |
+| `owner_id` | `INTEGER` | no | | Uploader. FK → `users.id` `ON DELETE CASCADE` (conventions §5) |
+| `content_type` | `VARCHAR(16)` | no | | `image/jpeg`, `image/png`, `image/webp`; detected from the bytes, not from the upload header |
+| `size_bytes` | `INTEGER` | no | | |
+| `data` | `BYTEA` | no | | The image |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+
+Constraints:
+
+- `ck_images_content_type`: `CHECK (content_type IN ('image/jpeg','image/png','image/webp'))`
+- `ck_images_size_bytes`: `CHECK (size_bytes BETWEEN 1 AND 5242880)` (5 MB, REQ-21)
+
+Indexes: `ix_images_owner_id` on `(owner_id)`.
+
+Other tables keep the **URL** returned by `upload_image` (`VARCHAR(512)`), not a foreign key. This confirms C3's OPEN note in
+`trail_logs`: `image_url` stays. Consequence: the database does not remove an image when the row that shows it is
+deleted. The module that owns that row calls `delete_image(url)` when it deletes or replaces the image. Images of a
+deleted user go with the user (`owner_id` cascade).
+
+> OPEN (C2, C3): images of a trail, its comments and its logs belong to different uploaders, so deleting a trail does not
+> delete them by cascade. C2 calls `delete_image` for the trail's images in its delete service; comment and log images
+> of other users stay until their owner is deleted. Acceptable for now (storage only); a cleanup job can be added later.
+
 
 ## C3 Nikola
 

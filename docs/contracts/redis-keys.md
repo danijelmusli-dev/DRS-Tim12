@@ -12,7 +12,15 @@ Rules for every key:
 
 ## C1 Musli
 
-<!-- auth: keys (failed logins, lockout, token blacklist) are added by C1. -->
+| Key | Type | TTL | Written by | Invalidation / notes |
+|---|---|---|---|---|
+| `auth:login:fails:{email_hash}` | integer counter | `LOGIN_LOCK_SECONDS` = 15 min, set on the first failure | login service, `INCR` | Failed attempts for one email (REQ-10). Deleted on a successful login and when the lock is set. |
+| `auth:login:lock:{email_hash}` | string `"1"` | `LOGIN_LOCK_SECONDS` = 15 min | login service, when the counter reaches `LOGIN_MAX_FAILURES` = 3 | Exists = login refused with 423; `retry_after_seconds` is its remaining TTL. Expires by itself. |
+| `auth:blacklist:{jti}` | string `"1"` | remaining lifetime of the token (`exp` − now) | logout, password change | Revoked token (REQ-11). Checked by `@login_required` and `verify_socket_token`. Needs no cleanup: it expires together with the token. |
+
+`email_hash` = hex SHA-256 of the lower-cased email, so no personal data is stored in key names or shown in `redis-cli`.
+Redis failure: login and logout fail closed (`503`), and the blacklist check refuses the request (same as
+`websocket-events.md` §3).
 
 ## C2 Kiki
 
