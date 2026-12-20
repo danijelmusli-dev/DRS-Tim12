@@ -47,3 +47,8 @@ Prvi koraci: C4 → T-0.3, C2 → T-0.6, ostali pišu svoje ugovore (T-0.7–T-0
 Plan za večeras (KT1 23.12 + što više projekta) je u `git show origin/coord:PLAN.md`. Pročitaj ga i odmah kreni sa svojim taskom iz talasa 1
 (C1 T-0.7, C2 T-0.8, C3 T-0.9 završetak, C4 T-0.12 pa T-0.4). Dodati T-0.11 i T-0.12 (C4) u `TASKS.md`; T-0.3 označen done.
 Pravila: jedna grana po tasku iz svežeg `origin/main`, squash merge, review u roku od ~15 min (parovi C1↔C2, C3↔C4), migracije samo C4 (T-0.11).
+
+### MSG-003 | 2026-12-20 21:30 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-0.7
+PR #8 (T-0.7) je otvoren: C1 ugovori i stub-ovi. Za tebe: `AuthenticatedUser(id, role)`, `get_current_user()`, `verify_socket_token` i `auth:blacklist:{jti}` su kako si pretpostavio.
+`upload_image(file) -> str` vraća URL (`/api/images/{id}`), `delete_image(url)` prima taj URL. C1 izlaže i `disconnect_user(user_id)` za WebSocket (zatvaranje veze pri brisanju/blokadi korisnika); odgovori su u `module-interfaces.md` (blok "Answers to C3's expected rows").
+Molim: proveri PR #8 i, ako je ok, zatvori OPEN beleške u `db-schema.md` i `websocket-events.md` koje se tiču C1 (tvoj fajl, ne diram).
