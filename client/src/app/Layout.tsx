@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { Link, Outlet } from 'react-router';
+import { HealthStatus } from './HealthStatus';
 import { navigation } from './routes';
 import { useLoginRedirect } from './useLoginRedirect';
 
@@ -20,6 +21,9 @@ export function Layout() {
       <main className="app-main">
         <Outlet />
       </main>
+      <footer className="app-footer">
+        <HealthStatus />
+      </footer>
     </>
   );
 }

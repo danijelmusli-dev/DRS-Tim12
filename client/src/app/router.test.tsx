@@ -16,6 +16,7 @@ vi.mock('../features/auth/AuthProvider', () => ({
 vi.mock('../realtime/SocketProvider', () => ({
   SocketProvider: ({ children }: PropsWithChildren) => children,
 }));
+vi.mock('./HealthStatus', () => ({ HealthStatus: () => <p>health</p> }));
 vi.mock('../features/activity', () => ({
   FollowButton: ({ trailId }: { trailId: number }) => <p>follow {trailId}</p>,
   TrailLogs: ({ trailId }: { trailId: number }) => <p>logs {trailId}</p>,
@@ -37,6 +38,7 @@ describe('app routes', () => {
     expect(screen.getByRole('navigation', { name: 'Glavna navigacija' })).toHaveTextContent(
       'Staze',
     );
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('health');
   });
 
   it('passes the trail id to the components of other modules', () => {
