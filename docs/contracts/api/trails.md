@@ -4,6 +4,7 @@
 > pagination follow `conventions.md` (§2 – §4); only module-specific details are written here.
 > Every endpoint requires `Authorization: Bearer <token>` (`@login_required`, C1). A missing, invalid, expired or
 > blacklisted token always gives `401 UNAUTHORIZED` and is not repeated in the tables below.
+> `{trail_id}` is an integer (Flask `<int:trail_id>`), so fixed paths such as `/api/trails/popular` never clash with it.
 
 > OPEN: the spec does not say whether a visitor without an account may browse trails. Proposal: no, login is required
 > everywhere (same as `api/activity.md`).
@@ -98,6 +99,8 @@ Unknown fields give `422`. `author_id` always comes from the token, never from t
 - Auth: logged in. REQ-23. Paginated.
 - Query: `q` (case-insensitive part of the name, ≤ 150), `massif_id`, `difficulty`, `trail_type`,
   `sort` = `name`, `-name`, `created_at`, `-created_at` (default), `page`, `per_page`. Filters are combined with AND.
+- `%`, `_` and `\` in `q` are matched literally (escaped in `ILIKE`).
+- Trails with an equal sort value are ordered by `id` in the same direction, so pages never repeat or skip rows.
 - Response `200`: `{ "data": [ <trail summary> ], "meta": { ... } }`.
 - Errors: `422 VALIDATION_ERROR` (unknown filter value or sort; bad `page` or `per_page`, including `per_page`
   above 100, as the shared pagination helper does it).
@@ -137,13 +140,13 @@ The weather, logs and follow state of the trail page come from their own endpoin
 - Auth: the author who published it (REQ-25). Response `204`.
 - The database cascades to sections, tag links, ratings, comments, favorites, follows, traversal logs and trail notifications
   (`conventions.md` §5).
-- Before the delete: `delete_trail_log_images(trail_id)` (C3, expected), because the cascade does not pass through
-  C3's services.
-- Side effects, after commit: `delete_image` (C1) for the trail image and the comment images, then
-  `invalidate_trail_caches()`.
+- Before the delete: read the URLs of the comment images and, with `get_trail_log_image_urls(trail_id)` (C3,
+  expected), of the log images, because the cascade removes those rows without passing through any service.
+- Side effects, after commit: `delete_image` (C1) for the trail image, the comment images and the log images, then
+  `invalidate_trail_caches()`. A failed delete therefore leaves no row pointing to a removed image.
 - Errors: `403 FORBIDDEN` (not the author), `404 NOT_FOUND`.
 
-> OPEN (C3): `delete_trail_log_images` is a proposal; C3 confirms it or names another way to remove those images.
+> OPEN (C3): `get_trail_log_image_urls` is a proposal; C3 confirms it or names another way to list those images.
 
 ## Trail image
 

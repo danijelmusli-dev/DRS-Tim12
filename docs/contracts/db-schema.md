@@ -94,7 +94,8 @@ PK `pk_trail_tags` on `(trail_id, tag_id)`.
 | `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set when the value changes |
 
 PK `pk_ratings` on `(user_id, trail_id)` (one rating per user and trail); `ix_ratings_trail_id`. That the author does not
-rate their own trail (decision K1) is checked in the service.
+rate their own trail (decision K1) is checked in the service. The ORM `onupdate` does not fire for
+`INSERT ... ON CONFLICT DO UPDATE`, so an upsert sets `updated_at` explicitly.
 
 ### `comments` (REQ-52, REQ-53)
 

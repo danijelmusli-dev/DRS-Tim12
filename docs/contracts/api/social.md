@@ -4,6 +4,8 @@
 > pagination follow `conventions.md` (§2 – §4); only module-specific details are written here.
 > Every endpoint requires `Authorization: Bearer <token>` (`@login_required`, C1). A missing, invalid, expired or
 > blacklisted token always gives `401 UNAUTHORIZED` and is not repeated in the tables below.
+> `{trail_id}` and `{author_id}` are integers (Flask `<int:trail_id>`, `<int:author_id>`), so `/api/trails/popular`
+> and `/api/authors/top` never clash with them.
 > "Trail summary" is defined in `trails.md`. Paginated lists answer `422 VALIDATION_ERROR` to a bad `page` or
 > `per_page` (including `per_page` above 100).
 
@@ -42,7 +44,8 @@ The current value is in the trail object (`my_rating`). There is no endpoint tha
 
 ### GET `/api/trails/{trail_id}/comments`: comments of a trail
 
-- Auth: logged in. Paginated, newest first. Response `200`: `{ "data": [ <comment> ], "meta": { ... } }`.
+- Auth: logged in. Paginated, newest first (`created_at`, then `id`, both descending).
+  Response `200`: `{ "data": [ <comment> ], "meta": { ... } }`.
 - Errors: `404 NOT_FOUND` (trail).
 
 ### POST `/api/trails/{trail_id}/comments`: add a comment
@@ -87,13 +90,15 @@ There are no endpoints to edit or delete a comment (not in the spec).
 
 ### GET `/api/favorites/me`: my favorite trails
 
-- Auth: logged in. REQ-32. Paginated, newest favorite first.
+- Auth: logged in. REQ-32. Paginated, newest favorite first (`created_at` of the favorite, then trail id, both
+  descending).
 - Response `200`: `{ "data": [ <trail summary> ], "meta": { ... } }`.
 
 ## GET `/api/trails/popular`: most popular trails
 
 - Auth: logged in. REQ-57. Query: `limit` (default 10, 1 – 20). Not paginated.
-- Order (decision O1): number of favorites, then average rating (trails without ratings last), then newest.
+- Order (decision O1): number of favorites, then average rating (trails without ratings last), then newest, then
+  highest id.
 - Response `200`: `{ "data": [ <trail summary> ] }`.
 - Cached in `cache:trails:popular` (`redis-keys.md`). When Redis is unreachable the list is read from the database.
 - Errors: `422 VALIDATION_ERROR` (`limit`).

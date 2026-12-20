@@ -118,10 +118,10 @@ paginate. The trail and massif columns C3 listed are **confirmed** (`db-schema.m
 | Owner | Function | Assumed signature | C2 uses it for |
 |---|---|---|---|
 | C1 | `@login_required`, `@role_required(role)`, `get_current_user` | as in the C3 table | Every C2 endpoint |
-| C1 | `upload_image`, `delete_image` | as in the C3 table | Trail image, comment image |
+| C1 | `upload_image`, `delete_image` | as in the C3 table | Trail image, comment image, log images of a deleted trail |
 | C1 | `enqueue_comment_email` | `def enqueue_comment_email(comment_id: int) -> None` | Email to the trail author (REQ-53) |
 | C1 | user columns (read-only) | `users.id`, `users.first_name`, `users.last_name`, `users.role` | Trail author, comments, top authors |
-| C3 | `delete_trail_log_images` | `def delete_trail_log_images(trail_id: int) -> None`, idempotent | Removing log images before a trail is deleted |
+| C3 | `get_trail_log_image_urls` | `def get_trail_log_image_urls(trail_id: int) -> list[str]`, read-only, empty list when none | Read before a trail is deleted; C2 removes the images after the commit |
 | C4 | `invalidate_weather_cache`, `get_redis` | section C4 (confirmed) | Coordinate change (REQ-62), caches |
 
 ## C3 Nikola
