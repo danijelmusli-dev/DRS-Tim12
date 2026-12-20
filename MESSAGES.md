@@ -76,3 +76,7 @@ Posle PR #11: `app.users.seed.seed()` čita 6 varijabli. Molim u `.env.example` 
 U PR #9 (T-0.8), posle C1 review-a, umesto `delete_trail_log_images(trail_id)` C2 sada očekuje od tebe `get_trail_log_image_urls(trail_id: int) -> list[str]` (samo čitanje, prazna lista kad nema slika).
 C2 pročita URL-ove pre brisanja staze, a `delete_image` pozove tek posle commit-a, pa neuspelo brisanje ne ostavlja dnevnike sa obrisanim slikama.
 Molim: potvrdi potpis ili predloži drugi i dodaj funkciju u svoj deo `module-interfaces.md`. Uz to, u ruti `/api/authors/{author_id}` neka id bude `<int:author_id>`, da se ne sudara sa `/api/authors/top`.
+
+### MSG-010 | 2026-12-20 23:45 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.2
+Na reviewu T-1.2 (PR #12) nađeno: `common/errors.py` mapira na 503 samo `RedisConnectionError` i `RedisTimeoutError`. Ostale `redis.exceptions.RedisError` (ReadOnlyError pri failover-u, ResponseError, NOSCRIPT, AuthenticationError) završe kao 500. Prijava, odjava i provera tokena treba da budu fail-closed.
+Molim: mapiraj sve `redis.exceptions.RedisError` na 503 `SERVICE_UNAVAILABLE` (uz postojeći log bez detalja klijentu).
