@@ -15,6 +15,17 @@ class TopAuthor:
 
 
 @dataclass(frozen=True, slots=True)
+class TrailSocial:
+    """Ratings and favorites of one trail, as one user sees them."""
+
+    avg_rating: float | None  # None when the trail has no ratings
+    rating_count: int
+    favorites_count: int
+    my_rating: int | None
+    is_favorite: bool
+
+
+@dataclass(frozen=True, slots=True)
 class TrailSummary:
     id: int
     name: str

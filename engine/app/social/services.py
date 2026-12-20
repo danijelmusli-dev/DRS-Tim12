@@ -1,12 +1,17 @@
 """Social services used by other modules (docs/contracts/module-interfaces.md, C2).
 
-STUB (T-0.8): the functions return empty results and touch neither the database nor Redis.
+The functions for other modules are still stubs (T-0.8): they return empty results and touch neither the database
+nor Redis. ``get_trail_social`` and ``get_comment_image_urls`` are used by the trails module and are real.
 """
 
 import logging
 from typing import Final
 
-from app.social.types import AuthorStats, TopAuthor
+from sqlalchemy import func
+
+from app.extensions import db
+from app.social.models import Comment, Favorite, Rating
+from app.social.types import AuthorStats, TopAuthor, TrailSocial
 
 logger = logging.getLogger(__name__)
 
@@ -67,3 +72,34 @@ def invalidate_trail_caches() -> None:
     """
     # STUB (T-0.8): replaced in T-3.1 when the caches exist.
     logger.info("social stub: invalidate trail caches")
+
+
+def get_trail_social(trail_id: int, user_id: int) -> TrailSocial:
+    """Average rating (2 decimals), counts and the user's own rating and favorite mark for one trail."""
+    ratings = Rating.trail_id == trail_id
+    favorites = Favorite.trail_id == trail_id
+    row = db.session.execute(
+        db.select(
+            db.select(func.round(func.avg(Rating.value), 2)).where(ratings).scalar_subquery(),
+            db.select(func.count()).select_from(Rating).where(ratings).scalar_subquery(),
+            db.select(func.count()).select_from(Favorite).where(favorites).scalar_subquery(),
+            db.select(Rating.value).where(ratings, Rating.user_id == user_id).scalar_subquery(),
+            db.select(Favorite.user_id).where(favorites, Favorite.user_id == user_id).exists(),
+        )
+    ).one()
+    average, rating_count, favorites_count, my_rating, is_favorite = row
+    return TrailSocial(
+        avg_rating=None if average is None else float(average),
+        rating_count=rating_count,
+        favorites_count=favorites_count,
+        my_rating=my_rating,
+        is_favorite=is_favorite,
+    )
+
+
+def get_comment_image_urls(trail_id: int) -> list[str]:
+    """Image URLs of the trail's comments, read before the trail (and with it the comments) is deleted."""
+    urls = db.session.scalars(
+        db.select(Comment.image_url).where(Comment.trail_id == trail_id, Comment.image_url.is_not(None))
+    )
+    return [url for url in urls if url is not None]

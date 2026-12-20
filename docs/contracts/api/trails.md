@@ -146,7 +146,8 @@ The weather, logs and follow state of the trail page come from their own endpoin
   `invalidate_trail_caches()`. A failed delete therefore leaves no row pointing to a removed image.
 - Errors: `403 FORBIDDEN` (not the author), `404 NOT_FOUND`.
 
-> OPEN (C3): `get_trail_log_image_urls` is a proposal; C3 confirms it or names another way to list those images.
+> C3 confirmed `get_trail_log_image_urls` (MSG-020). The function and the call arrive with T-2.10; until then there are
+> no traversal logs and no log images.
 
 ## Trail image
 
