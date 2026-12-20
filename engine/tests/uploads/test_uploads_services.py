@@ -1,12 +1,20 @@
 """upload_image and delete_image with an in-memory storage (module-interfaces.md, C1): rules, owner and URLs."""
 
+import logging
+
 import pytest
 from flask import Flask, g
 
 from app.auth.types import AuthenticatedUser
 from app.common.errors import PayloadTooLarge, UnsupportedMediaType, ValidationFailed
 from app.uploads.models import MAX_IMAGE_BYTES
-from app.uploads.services import delete_image, detect_content_type, get_image, upload_image
+from app.uploads.services import (
+    delete_image,
+    detect_content_type,
+    get_image,
+    get_image_content_type,
+    upload_image,
+)
 from app.uploads.storage import StoredImage
 from tests.uploads.conftest import JPEG, PNG, WEBP, file_of
 
@@ -21,6 +29,10 @@ class MemoryStorage:
         self.next_id += 1
         self.images[image_id] = (owner_id, content_type, data)
         return image_id
+
+    def content_type_of(self, image_id: int) -> str | None:
+        found = self.images.get(image_id)
+        return None if found is None else found[1]
 
     def load(self, image_id: int) -> StoredImage | None:
         found = self.images.get(image_id)
@@ -143,3 +155,53 @@ def test_delete_image_is_idempotent(storage: MemoryStorage) -> None:
 @pytest.mark.parametrize(("data", "expected"), [(PNG, "image/png"), (JPEG, "image/jpeg"), (WEBP, "image/webp")])
 def test_detect_content_type(data: bytes, expected: str) -> None:
     assert detect_content_type(data[:12]) == expected
+
+
+@pytest.mark.parametrize("url", ["/api/images/0001", "/api/images/01", "/api/images/0"])
+def test_delete_image_ignores_non_canonical_ids(storage: MemoryStorage, url: str) -> None:
+    upload_image(file_of(PNG), owner_id=7, storage=storage)
+    delete_image(url, storage=storage)
+    assert list(storage.images) == [1]
+
+
+@pytest.mark.parametrize("value", [None, 1, b"/api/images/1", ["/api/images/1"]])
+def test_delete_image_ignores_values_that_are_not_text(storage: MemoryStorage, value: object) -> None:
+    upload_image(file_of(PNG), owner_id=7, storage=storage)
+    delete_image(value, storage=storage)  # type: ignore[arg-type]
+    assert list(storage.images) == [1]
+
+
+@pytest.mark.parametrize("head", [b"\xff\xd8", b"\x89PNG\r\n", b"RIFF\x24\x00\x00\x00WEB", b"\x89PNG\r\n\x1a\x0b", b""])
+def test_short_or_truncated_signatures_are_not_images(head: bytes) -> None:
+    assert detect_content_type(head) is None
+
+
+def test_the_same_file_can_be_uploaded_twice(storage: MemoryStorage) -> None:
+    file = file_of(PNG)
+    upload_image(file, owner_id=7, storage=storage)
+    upload_image(file, owner_id=7, storage=storage)
+    assert [stored[2] for stored in storage.images.values()] == [PNG, PNG]
+
+
+def test_a_stream_that_was_already_read_is_read_from_the_start(storage: MemoryStorage) -> None:
+    file = file_of(PNG)
+    file.stream.read(5)
+    upload_image(file, owner_id=7, storage=storage)
+    assert storage.images[1][2] == PNG
+
+
+def test_the_content_type_is_read_without_the_bytes(storage: MemoryStorage) -> None:
+    upload_image(file_of(JPEG), owner_id=7, storage=storage)
+    assert get_image_content_type(1, storage=storage) == "image/jpeg"
+    assert get_image_content_type(2, storage=storage) is None
+
+
+class FailingStorage(MemoryStorage):
+    def save(self, owner_id: int, content_type: str, data: bytes) -> int:
+        raise RuntimeError("database down")
+
+
+def test_a_failed_save_propagates_and_is_not_logged_as_stored(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO), pytest.raises(RuntimeError):
+        upload_image(file_of(PNG), owner_id=7, storage=FailingStorage())
+    assert "Image stored" not in caplog.text

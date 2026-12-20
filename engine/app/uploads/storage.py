@@ -8,13 +8,19 @@ never commits or rolls back the caller's unfinished changes.
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.extensions import db
 from app.uploads.models import Image
 
 MAX_IMAGE_ID: Final = 2**31 - 1  # ``images.id`` is a 32-bit INTEGER; a larger number cannot exist
+SAVE_LOCK_TIMEOUT_MS: Final = 3000  # a row lock held by the caller on the owner turns into an error, not a hang
+
+
+class OwnerNotFoundError(ValueError):
+    """The owner of an image does not exist or is not committed yet (a mistake of the caller, not of the client)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +32,10 @@ class StoredImage:
 class ImageStorage(Protocol):
     def save(self, owner_id: int, content_type: str, data: bytes) -> int:
         """Store one image and return its id."""
+        ...
+
+    def content_type_of(self, image_id: int) -> str | None:
+        """The content type of the image without loading its bytes, or ``None`` when there is none with this id."""
         ...
 
     def load(self, image_id: int) -> StoredImage | None:
@@ -41,11 +51,21 @@ class DatabaseImageStorage:
     """``images`` table in PostgreSQL. The owner must already be committed (the foreign key is checked at once)."""
 
     def save(self, owner_id: int, content_type: str, data: bytes) -> int:
-        with Session(db.engine) as session, session.begin():
-            image = Image(owner_id=owner_id, content_type=content_type, size_bytes=len(data), data=data)
-            session.add(image)
-            session.flush()
-            return image.id
+        try:
+            with Session(db.engine) as session, session.begin():
+                # The foreign key check waits for a lock the caller may hold on the owner row in its own connection.
+                session.execute(text(f"SET LOCAL lock_timeout = {SAVE_LOCK_TIMEOUT_MS}"))
+                image = Image(owner_id=owner_id, content_type=content_type, size_bytes=len(data), data=data)
+                session.add(image)
+                session.flush()
+                return image.id
+        except IntegrityError as error:
+            raise OwnerNotFoundError("The image owner does not exist or is not committed yet.") from error
+
+    def content_type_of(self, image_id: int) -> str | None:
+        if not 0 < image_id <= MAX_IMAGE_ID:
+            return None
+        return db.session.scalar(select(Image.content_type).where(Image.id == image_id))
 
     def load(self, image_id: int) -> StoredImage | None:
         if not 0 < image_id <= MAX_IMAGE_ID:

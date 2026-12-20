@@ -19,7 +19,9 @@ logger = logging.getLogger(__name__)
 
 IMAGE_URL_PREFIX: Final = "/api/images/"
 MAX_IMAGE_MB: Final = MAX_IMAGE_BYTES // (1024 * 1024)
-_IMAGE_URL: Final = re.compile(rf"{re.escape(IMAGE_URL_PREFIX)}([0-9]{{1,10}})")
+_IMAGE_URL: Final = re.compile(
+    rf"{re.escape(IMAGE_URL_PREFIX)}([1-9][0-9]{{0,9}})"
+)  # canonical: no sign, no leading zero
 _SIGNATURES: Final = (
     (b"\xff\xd8\xff", "image/jpeg"),
     (b"\x89PNG\r\n\x1a\n", "image/png"),
@@ -44,13 +46,16 @@ def image_url(image_id: int) -> str:
 def upload_image(file: FileStorage, *, owner_id: int | None = None, storage: ImageStorage | None = None) -> str:
     """Validate and store one image and return its URL (``/api/images/{id}``).
 
-    ``owner_id`` defaults to the logged-in user, so outside a request it must be given.
+    ``owner_id`` defaults to the logged-in user, so outside a request it must be given. It must be committed already.
 
     Raises:
         ValidationFailed: the file is empty (422).
         PayloadTooLarge: over 5 MB (413).
         UnsupportedMediaType: the bytes are not JPEG, PNG or WebP (415).
+        app.uploads.storage.OwnerNotFoundError: ``owner_id`` is not a committed user (a bug of the caller).
     """
+    if file.stream.seekable():
+        file.stream.seek(0)  # the caller may have read the file already
     data = file.stream.read(MAX_IMAGE_BYTES + 1)
     if not data:
         raise ValidationFailed("The image file is empty.", details={"image": ["The file is empty."]})
@@ -66,11 +71,19 @@ def upload_image(file: FileStorage, *, owner_id: int | None = None, storage: Ima
 
 
 def delete_image(url: str, *, storage: ImageStorage | None = None) -> None:
-    """Delete the image behind ``url``; idempotent, ignores unknown ids, empty strings and URLs that are not ours."""
+    """Delete the image behind ``url``; idempotent, ignores unknown ids, empty strings and URLs that are not ours.
+
+    Pass only a URL your own table stored, never one a client sent: there is no ownership check here.
+    """
     match = _IMAGE_URL.fullmatch(url) if isinstance(url, str) else None
     if match is None:
         return
     (storage or _DEFAULT_STORAGE).delete(int(match.group(1)))
+
+
+def get_image_content_type(image_id: int, *, storage: ImageStorage | None = None) -> str | None:
+    """Content type of a stored image without reading its bytes, or ``None``."""
+    return (storage or _DEFAULT_STORAGE).content_type_of(image_id)
 
 
 def get_image(image_id: int, *, storage: ImageStorage | None = None) -> StoredImage | None:
