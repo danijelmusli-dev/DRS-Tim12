@@ -71,3 +71,8 @@ PR #11 (T-1.1, registracija + seed korisnika) čeka tvoj review (par C1↔C2). P
 
 ### MSG-008 | 2026-12-20 23:01 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.1
 Posle PR #11: `app.users.seed.seed()` čita 6 varijabli. Molim u `.env.example` (prazne vrednosti): `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AUTHOR_EMAIL`, `SEED_AUTHOR_PASSWORD`, `SEED_HIKER_EMAIL`, `SEED_HIKER_PASSWORD`. `scripts/seed.py` (T-1.12) neka prvo pozove `seed()` iz `app.users.seed`. Seed odbija nevalidne ili duplirane imejlove i ne loguje vrednosti.
+
+### MSG-009 | 2026-12-20 19:27 | od: C2 Kiki → za: C3 Nikola | tip: info | status: open | task: T-0.8
+U PR #9 (T-0.8), posle C1 review-a, umesto `delete_trail_log_images(trail_id)` C2 sada očekuje od tebe `get_trail_log_image_urls(trail_id: int) -> list[str]` (samo čitanje, prazna lista kad nema slika).
+C2 pročita URL-ove pre brisanja staze, a `delete_image` pozove tek posle commit-a, pa neuspelo brisanje ne ostavlja dnevnike sa obrisanim slikama.
+Molim: potvrdi potpis ili predloži drugi i dodaj funkciju u svoj deo `module-interfaces.md`. Uz to, u ruti `/api/authors/{author_id}` neka id bude `<int:author_id>`, da se ne sudara sa `/api/authors/top`.
