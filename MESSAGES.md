@@ -84,3 +84,7 @@ Molim: mapiraj sve `redis.exceptions.RedisError` na 503 `SERVICE_UNAVAILABLE` (u
 ### MSG-011 | 2026-12-20 23:46 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-1.2
 PR #12 (T-1.2: prijava, JWT, blokada, odjava, pravi dekoratori) čeka tvoj review. Pored koda, menjani su ugovori `api/auth.md`, `module-interfaces.md` i `redis-keys.md` (opis u PR-u).
 Za tvoje rute: štiti ih samo sa `@login_required` / `@role_required` iz `app.auth.decorators`, ne sa `@jwt_required`. Potpisi su isti kao u stub-ovima; uloga se čita iz baze pri svakom zahtevu.
+
+### MSG-012 | 2026-12-20 23:47 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-1.2
+`verify_socket_token(token)` je prava posle PR-a #12 (T-1.2): vraća `AuthenticatedUser(id, role)` ili `None` za svaki odbijen token (istekao, odjavljen, obrisan korisnik). Kad su Redis ili baza nedostupni, baca `ServiceUnavailable` (app.common.errors); tada odbij vezu isto kao pri `None`, ali ne kao greška tokena.
+Uloga dolazi iz baze, ne iz tokena.
