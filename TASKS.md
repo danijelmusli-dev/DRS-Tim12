@@ -202,7 +202,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** Vitest: forma odbija prazne koordinate; dugmad za izmenu/brisanje vidljiva samo vlasniku.
 
 ### T-1.8 · WebSocket server i klijent
-- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-1.8-realtime` · **Status:** todo
+- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-1.8-realtime` · **Status:** in-progress
 - **REQ:** REQ-04, REQ-19, REQ-34, REQ-46 (infrastruktura)
 - **Opis:** Flask-SocketIO sa Redis message queue, handshake preko `verify_socket_token`, sobe `user:{id}`, `admins`, `trail:{id}`, pravi `emit_to_*`; klijent `SocketContext` (ponovno povezivanje) i toast.
 - **Zavisnosti:** blokiran od T-0.9, T-1.2; blokira T-1.9, T-2.2, T-2.11, T-3.7.
