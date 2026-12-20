@@ -99,7 +99,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** stub-ovi postoje sa potpisima iz ugovora; unit test poziva svaki stub bez greške; ugovor odobren od C2 (review par) i pogođenih članova.
 
 ### T-0.8 · Ugovori i stub-ovi: staze i interakcije (C2)
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-0.8-contracts-trails` · **Status:** review
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-0.8-contracts-trails` · **Status:** done
 - **REQ:** REQ-22–REQ-27, REQ-32, REQ-52, REQ-57, REQ-58 (ugovor)
 - **Opis:** `api/trails.md`, `api/social.md`; tabele staza, deonica, oznaka, masiva, ocena, komentara, omiljenih; stub-ovi `get_top_authors(limit)`, `get_author_stats(author_id)`, `invalidate_trail_caches()` (briše `cache:trails:popular` i `cache:authors:top`; zove ga i C1 posle brisanja naloga); svoje Redis ključeve.
 - **Zavisnosti:** blokiran od T-0.3; blokira T-1.5+.
