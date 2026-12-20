@@ -10,16 +10,21 @@ from flask import Flask
 from sqlalchemy import Table
 
 from app.extensions import db
-from app.users import models  # noqa: F401  (registers the tables on the metadata)
+from app.uploads import models as upload_models  # noqa: F401  (registers the tables on the metadata)
+from app.users import models  # noqa: F401
 
-# Only the tables this module owns (role_requests references users). The initial Alembic migration (T-0.11) creates
+# Only the tables C1 owns (role_requests and images reference users). The initial Alembic migration (T-0.11) creates
 # the full schema; these tests do not depend on it.
-USER_TABLES: list[Table] = [db.metadata.tables["users"], db.metadata.tables["role_requests"]]
+USER_TABLES: list[Table] = [
+    db.metadata.tables["users"],
+    db.metadata.tables["role_requests"],
+    db.metadata.tables["images"],
+]
 
 
 @pytest.fixture
 def users_db(integration_app: Flask) -> Iterator[Flask]:
-    """``integration_app`` with empty ``users`` and ``role_requests`` tables, dropped again afterwards."""
+    """``integration_app`` with empty ``users``, ``role_requests`` and ``images`` tables, dropped again afterwards."""
     db.metadata.drop_all(db.engine, tables=USER_TABLES)
     db.metadata.create_all(db.engine, tables=USER_TABLES)
     yield integration_app

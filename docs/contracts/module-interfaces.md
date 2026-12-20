@@ -111,10 +111,13 @@ def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
     Raises:
         PayloadTooLarge (413): over 5 MB.
         UnsupportedMediaType (415): the bytes are not JPEG, PNG or WebP (detected by content, not by file name or header).
-        ValidationFailed (422): empty file. The type check reads the file signature (magic bytes); the image is not decoded.
+        ValidationFailed (422): empty file.
+        OwnerNotFoundError (``app.uploads.storage``): ``owner_id`` is not a committed user (a bug of the caller).
+        The type check reads the file signature (magic bytes); the image is not decoded.
 
-    Idempotency: not idempotent; every call stores a new image. Call it BEFORE you stage your own changes: the real
-    implementation (T-1.4) uses its own session, but an image uploaded before the caller fails stays as an orphan.
+    Idempotency: not idempotent; every call stores a new image. The image is saved in its own short session and is
+    committed at once, so it never commits or rolls back your unfinished changes; if your own save fails afterwards the
+    image stays as an orphan, so call ``delete_image`` in that case. ``owner_id`` must already be committed (foreign key).
     ``file`` must not be ``None``: check ``request.files`` first (a missing field is your 422).
     """
 
@@ -122,13 +125,24 @@ def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
 def delete_image(url: str) -> None:
     """Delete the image behind a URL returned by ``upload_image``.
 
-    Idempotent: an unknown id, an already deleted image, ``None``-like empty string or a URL that is not ours is ignored.
+    Idempotent: an unknown id, an already deleted image, an empty string or any text that is not one of our image URLs is ignored.
+    Pass only a URL your own table stored, never one a client sent (no ownership check).
     Call it after the row that showed the image was deleted or changed (and committed).
     """
 ```
 
-**Stub:** `upload_image` validates the size and type rules (so callers' tests see the real errors) but stores nothing
-and returns `/api/images/0`; `delete_image` does nothing.
+**Implemented (T-1.4):** the bytes live behind the `ImageStorage` interface (`app/uploads/storage.py`); the default is
+`DatabaseImageStorage` (table `images`, decision O3). `get_image(image_id)` and `get_image_content_type(image_id)`
+serve the read route; all three functions take an optional keyword `storage=` (a fake in unit tests). In your tests use
+a real database (`users_db` fixture) or patch `upload_image` where you import it.
+
+- `owner_id` must be a **committed** user: the insert runs in its own short transaction (so it never commits your
+  unfinished changes). Otherwise it raises `app.uploads.storage.OwnerNotFoundError` (a `ValueError`; a bug of the caller,
+  not of the client).
+- Do not call `upload_image` while holding a row lock (`SELECT ... FOR UPDATE`) on the owner: the insert waits at most
+  3 s for it and then fails. It takes a second database connection for that moment (size the pool for it).
+- Call `delete_image` only with a URL **your own table stored**, never with one that came from a client: there is no
+  ownership check. Text that is not an image URL (empty string, other host, leading zeros) is ignored.
 
 ### `enqueue_comment_email` — `engine/app/email/services.py`
 
