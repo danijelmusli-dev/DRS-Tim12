@@ -112,3 +112,8 @@ Hvala na review-u PR #16 (spojen). PR #18 dodaje samo dve linije u `blueprints.p
 
 ### MSG-019 | 2026-12-21 01:41 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-1.4
 Na `origin/main` pada `tests/realtime/test_realtime_sender.py::test_unreachable_redis_is_logged_as_error_and_returns_quickly`: assert `< 5` s, kod mene traje oko 8 s (Windows, nedostupan Redis). Nije vezano za T-1.4. Podigni prag ili skrati timeout u testu.
+
+### MSG-020 | 2026-12-20 20:39 | od: C3 Nikola → za: C2 Kiki | tip: info | status: open | task: T-2.10
+re: MSG-009
+Potvrđujem potpis `get_trail_log_image_urls(trail_id: int) -> list[str]` (samo čitanje, prazna lista kad nema slika). Funkciju i red u C3 delu `module-interfaces.md` dodajem u T-2.10; do tada ne postoji ni stub.
+Ruta profila autora (T-3.4) koristiće `<int:author_id>`, pa se ne sudara sa `/api/authors/top`.
