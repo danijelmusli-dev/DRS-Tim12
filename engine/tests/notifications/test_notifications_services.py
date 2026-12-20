@@ -1,13 +1,20 @@
-"""Stub behaviour of create_notification and notify_followers (module-interfaces.md, C3)."""
+"""Arguments of create_notification and notify_followers (module-interfaces.md, C3), without a database.
+
+The SQL is replaced here; test_notifications_integration.py covers what is written.
+"""
 
 import inspect
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rq.timeouts import JobTimeoutException
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 
-from app.notifications import services
+from app.notifications import repository, services
 from app.notifications.services import (
     MAX_EVENT_KEY_LENGTH,
     MAX_MESSAGE_LENGTH,
@@ -45,6 +52,22 @@ SERVICES: list[Call] = [_create, _notify]
 SERVICE_IDS = ["create_notification", "notify_followers"]
 
 
+class Session:
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
+
+
+@pytest.fixture(autouse=True)
+def no_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Valid calls end at the SQL layer: nothing to insert, and the trail and log exist."""
+    monkeypatch.setattr(services, "db", SimpleNamespace(session=Session()))
+    monkeypatch.setattr(repository, "insert_one", lambda values: None)
+    monkeypatch.setattr(repository, "insert_for_followers", lambda trail_id, **values: [])
+    monkeypatch.setattr(repository, "trail_exists", lambda trail_id: True)
+    monkeypatch.setattr(repository, "log_exists", lambda log_id: True)
+
+
 def test_create_notification_signature() -> None:
     parameters = inspect.signature(create_notification).parameters
     assert list(parameters) == ["user_id", "type", "message", "event_key", "trail_id", "log_id", "payload"]
@@ -63,25 +86,35 @@ def test_notify_followers_signature() -> None:
     assert all(parameters[name].default is None for name in keyword_only)
 
 
-def test_create_notification_stub_returns_none_and_logs(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.INFO, logger=services.__name__):
-        assert _create(trail_id=42, log_id=311, payload={"trail_name": "Midžor"}) is None
-    assert "notifications stub: create type=trail_log user=8 key=trail_log:311" in caplog.text
+def test_create_notification_returns_none_for_an_existing_key() -> None:
+    assert _create(trail_id=42, log_id=311, payload={"trail_name": "Midžor"}) is None
 
 
-def test_notify_followers_stub_returns_zero_and_logs(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.INFO, logger=services.__name__):
-        assert _notify(payload={"trail_name": "Midžor"}, exclude_user_id=8) == 0
-    assert (
-        "notifications stub: notify followers trail=42 type=storm_alert key=storm:42:thunderstorm:2026-12-11"
-        in caplog.text
-    )
+def test_notify_followers_returns_zero_when_nothing_is_written() -> None:
+    assert _notify(payload={"trail_name": "Midžor"}, exclude_user_id=8) == 0
 
 
-def test_message_text_is_not_logged(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.INFO, logger=services.__name__):
-        _create(message="secret text")
-    assert "secret text" not in caplog.text
+@pytest.mark.parametrize("call", SERVICES, ids=SERVICE_IDS)
+def test_message_and_payload_are_not_logged(call: Call, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG):
+        call(message="secret text", payload={"trail_name": "secret payload"})
+    assert "secret" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: _create(user_id=2**31),
+        lambda: _create(trail_id=2**31),
+        lambda: _create(log_id=2**31),
+        lambda: _notify(trail_id=2**31),
+        lambda: _notify(log_id=2**31),
+    ],
+    ids=["user", "trail", "log", "followers-trail", "followers-log"],
+)
+def test_id_beyond_the_column_type_is_a_lookup_error(call: Callable[[], Any]) -> None:
+    with pytest.raises(LookupError):
+        call()
 
 
 @pytest.mark.parametrize("call", SERVICES, ids=SERVICE_IDS)
@@ -176,3 +209,42 @@ def test_create_notification_rejects_invalid_optional_ids(name: str, bad_id: Any
 def test_notify_followers_rejects_invalid_optional_ids(name: str, bad_id: Any) -> None:
     with pytest.raises(ValueError, match=f"{name} must be a positive integer"):
         _notify(**{name: bad_id})
+
+
+@pytest.mark.parametrize("call", SERVICES, ids=SERVICE_IDS)
+@pytest.mark.parametrize("payload", [{"a": "x\x00"}, {"a\x00": 1}, {"a": [{"b": "\x00"}]}])
+def test_nul_in_payload_raises(call: Call, payload: Any) -> None:
+    with pytest.raises(ValueError, match="payload must not contain NUL"):
+        call(payload=payload)
+
+
+@pytest.mark.parametrize("error_class", [OperationalError, IntegrityError])
+def test_database_errors_do_not_print_the_parameters(
+    monkeypatch: pytest.MonkeyPatch, error_class: type[DBAPIError]
+) -> None:
+    def fail(values: dict[str, Any]) -> None:
+        raise error_class("INSERT", {"message": "secret text"}, Exception("down"))
+
+    monkeypatch.setattr(repository, "insert_one", fail)
+
+    with pytest.raises(error_class) as raised:
+        _create()
+
+    assert "secret text" not in str(raised.value)
+
+
+def test_job_timeout_while_announcing_is_not_swallowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    row = SimpleNamespace(
+        id=1, user_id=8, type="trail_log", trail_id=None, log_id=None, message="x", payload={},
+        is_read=False, read_at=None, created_at=datetime(2026, 12, 10, tzinfo=UTC),
+    )  # fmt: skip
+
+    def time_out(*_: object) -> None:
+        raise JobTimeoutException
+
+    monkeypatch.setattr(repository, "insert_one", lambda values: row)
+    monkeypatch.setattr(repository, "unread_counts", lambda user_ids: {8: 1})
+    monkeypatch.setattr(services, "emit_to_user", time_out)
+
+    with pytest.raises(JobTimeoutException):
+        _create()
