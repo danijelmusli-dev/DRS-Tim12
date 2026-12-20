@@ -47,6 +47,7 @@ locally and fail in CI. SQLite is never used (REQ-71).
 | `app/config.py` | every environment variable, validated at start |
 | `app/extensions.py` | `db`, `migrate`, `jwt`, `socketio`, `cors` |
 | `app/blueprints.py` | the list of module blueprints (all under `/api`) |
+| `app/models.py` | model registry: finds and imports every `app/<module>/models.py`, so Alembic sees all tables (T-0.12) |
 | `app/common/` | `success`, `created`, `success_list`, `no_content`; `ApiError` subclasses; `parse_page_params`, `parse_sort`, `paginate` |
 | `app/infra/` | `get_redis()`, `get_queue()`, `GET /api/health` |
 | `app/<module>/routes.py` | the module's `bp`; routes are added by the owner |

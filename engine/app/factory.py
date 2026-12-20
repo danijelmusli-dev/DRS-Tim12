@@ -17,6 +17,7 @@ from app.common.errors import register_error_handlers
 from app.config import Settings, load_settings
 from app.extensions import cors, db, jwt, migrate, socketio
 from app.infra.redis import init_redis
+from app.models import register_models
 from app.realtime.events import SOCKETIO_CHANNEL
 
 MIGRATIONS_DIR: Final = Path(__file__).resolve().parent.parent / "migrations"
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None, env: Mapping[str, str] | None =
     """
     if settings is None:
         settings = load_settings(os.environ if env is None else env)
+    register_models()  # every table in db.metadata before migrations or queries (T-0.12)
 
     app = Flask(__name__, static_folder=None)  # the API serves no static files; nginx serves the client
     app.config.update(settings.to_flask_config())
