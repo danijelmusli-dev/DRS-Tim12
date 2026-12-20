@@ -1,0 +1,81 @@
+"""Decorators and stubs of the auth module (module-interfaces.md, C1)."""
+
+import pytest
+from flask import Flask
+
+from app.auth.decorators import get_current_user, login_required, role_required
+from app.auth.services import verify_socket_token
+from app.auth.types import ROLES, AuthenticatedUser
+from app.common.errors import Forbidden, Unauthorized
+
+PATCH_TARGET = "app.auth.decorators.authenticate_request"
+
+
+@login_required
+def _protected() -> str:
+    return f"hello {get_current_user().id}"
+
+
+@role_required("author", "admin")
+def _authors_only() -> str:
+    return "ok"
+
+
+def _log_in_as(monkeypatch: pytest.MonkeyPatch, role: str) -> None:
+    monkeypatch.setattr(PATCH_TARGET, lambda: AuthenticatedUser(id=7, role=role))  # type: ignore[arg-type]
+
+
+def test_stub_fails_closed(app: Flask) -> None:
+    with app.test_request_context(), pytest.raises(Unauthorized):
+        _protected()
+
+
+def test_login_required_passes_and_exposes_the_user(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    _log_in_as(monkeypatch, "hiker")
+    with app.test_request_context():
+        assert _protected() == "hello 7"
+
+
+@pytest.mark.parametrize(("role", "allowed"), [("hiker", False), ("author", True), ("admin", True)])
+def test_role_required_checks_the_role(app: Flask, monkeypatch: pytest.MonkeyPatch, role: str, allowed: bool) -> None:
+    _log_in_as(monkeypatch, role)
+    with app.test_request_context():
+        if allowed:
+            assert _authors_only() == "ok"
+        else:
+            with pytest.raises(Forbidden):
+                _authors_only()
+
+
+def test_role_required_does_not_let_admin_act_as_author(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    @role_required("author")
+    def author_only() -> str:
+        return "ok"
+
+    _log_in_as(monkeypatch, "admin")
+    with app.test_request_context(), pytest.raises(Forbidden):
+        author_only()
+
+
+def test_role_required_needs_a_role() -> None:
+    with pytest.raises(ValueError, match="at least one role"):
+        role_required()
+
+
+def test_get_current_user_outside_a_view_is_a_programming_error(app: Flask) -> None:
+    with app.test_request_context(), pytest.raises(RuntimeError, match="outside"):
+        get_current_user()
+
+
+def test_decorators_keep_the_view_name() -> None:
+    assert _protected.__name__ == "_protected"
+    assert _authors_only.__name__ == "_authors_only"
+
+
+@pytest.mark.parametrize("token", [None, "", "not-a-jwt"])
+def test_verify_socket_token_stub_refuses_everyone(token: str | None) -> None:
+    assert verify_socket_token(token) is None
+
+
+def test_roles_match_the_contract() -> None:
+    assert ROLES == ("hiker", "author", "admin")
