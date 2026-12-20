@@ -195,7 +195,9 @@ export function RoleRoute(props: { roles: Role[] }): JSX.Element;
 ```
 
 `User` and `Role` types match the user object in `api/auth.md`. **Stub:** `AuthProvider` renders its children (already
-in the skeleton); `useAuth` returns `user: null`, `isLoading: false` and functions that reject with "not implemented".
+in the skeleton). `useAuth`, `ProtectedRoute` and `RoleRoute` are NOT in the skeleton yet: C1 adds them in T-1.3
+(before C2's T-1.7). Until then `useAuth` returns `user: null`, `isLoading: false` and functions that reject with
+"not implemented".
 
 
 ## C3 Nikola

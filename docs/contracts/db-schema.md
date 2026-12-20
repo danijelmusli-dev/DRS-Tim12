@@ -95,8 +95,9 @@ deleted user go with the user (`owner_id` cascade).
 > A per-user cap can be added in `upload_image` later.
 
 > OPEN (C2, C3): images of a trail, its comments and its logs belong to different uploaders, so deleting a trail does not
-> delete them by cascade. C2 calls `delete_image` for the trail's images in its delete service; comment and log images
-> of other users stay until their owner is deleted. Acceptable for now (storage only); a cleanup job can be added later.
+> delete them by cascade. In T-0.8 C2 deletes the trail's images and its comments' images through `delete_image` in its
+> delete service; only log images (C3) of other users stay until their owner is deleted. Acceptable for now (storage
+> only); a cleanup job can be added later.
 
 
 ## C3 Nikola
