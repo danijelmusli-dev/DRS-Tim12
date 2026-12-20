@@ -142,7 +142,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 **Prihvatanje iteracije:** svi T-1.x `done`; demo prolazi na `docker compose up --build` iz čistog stanja.
 
 ### T-1.1 · Registracija i model korisnika
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.1-registration` · **Status:** review
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.1-registration` · **Status:** done
 - **REQ:** REQ-12, REQ-13, REQ-69, REQ-70
 - **Opis:** model korisnika (sva polja iz REQ-12, uloga, datum pridruživanja), registracija sa Marshmallow validacijom, argon2id heš; `users.seed()` za Iteraciju 1: admin (email i lozinka iz env), jedan autor, jedan planinar (lozinke iz env, ne u kodu).
 - **Zavisnosti:** blokiran od T-0.7; blokira T-1.2, T-1.12, T-2.1, T-2.2.
@@ -153,7 +153,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - `users.seed()` pozvan dvaput pravi po jedan nalog svake uloge (bez duplikata).
 
 ### T-1.2 · Prijava, blokada, odjava, dekoratori
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.2-login-jwt` · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.2-login-jwt` · **Status:** review
 - **REQ:** REQ-07, REQ-08, REQ-09, REQ-10, REQ-11
 - **Opis:** JWT prijava (token nosi samo id i `jti`), `auth:fail:{email}` i `auth:lock:{email}` sa TTL-om, odjava kroz `auth:blacklist:{jti}`, pravi `login_required`, `role_required`, `verify_socket_token` (uloga iz baze pri svakom zahtevu).
 - **Zavisnosti:** blokiran od T-1.1; blokira sve zaštićene rute i T-1.8.
