@@ -24,7 +24,6 @@ class User(Base):
         CheckConstraint("email = lower(email)", name="email_lowercase"),
         CheckConstraint(_in_list("gender", GENDERS), name="gender"),
         CheckConstraint(_in_list("role", ROLES), name="role"),
-        Index("ix_users_role_created_at", "role", text("created_at DESC")),
     )
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
@@ -66,3 +65,6 @@ class RoleRequest(Base):
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+Index("ix_users_role_created_at", User.role, User.created_at.desc())

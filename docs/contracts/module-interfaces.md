@@ -108,9 +108,11 @@ def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
     Raises:
         PayloadTooLarge (413): over 5 MB.
         UnsupportedMediaType (415): the bytes are not JPEG, PNG or WebP (detected by content, not by file name or header).
-        ValidationFailed (422): empty file or an image that cannot be decoded.
+        ValidationFailed (422): empty file. The type check reads the file signature (magic bytes); the image is not decoded.
 
-    Idempotency: not idempotent; every call stores a new image. Commits its own transaction.
+    Idempotency: not idempotent; every call stores a new image. Call it BEFORE you stage your own changes: the real
+    implementation (T-1.4) uses its own session, but an image uploaded before the caller fails stays as an orphan.
+    ``file`` must not be ``None``: check ``request.files`` first (a missing field is your 422).
     """
 
 
@@ -144,6 +146,17 @@ def enqueue_comment_email(comment_id: int) -> None:
 ```
 
 **Stub:** validates the id, logs `INFO email stub: comment email for comment=<id>`, returns `None`.
+
+### Answers to C3's "expected" rows (C1 confirms)
+
+| Row | Answer |
+|---|---|
+| `verify_socket_token` | Confirmed; the parameter is `str \| None` (wider than `str`). |
+| `upload_image` | Confirmed, returns the URL. Extra keyword-only `owner_id` (default: current user). Raises 413 / 415 / 422. |
+| `delete_image` | Confirmed, idempotent. |
+| `@login_required`, `@role_required` | Confirmed. `role_required` takes several roles; roles do not imply each other. `get_current_user()` as assumed. |
+| `db-schema.md` OPEN on `image_url` | Closed: `image_url` stays a URL (see C1 `images`). C3 may remove the note. |
+| `websocket-events.md` §5.2 OPEN on a bell entry | Closed: email and WebSocket event only. C3 may remove the note. |
 
 ### What C1 calls from others
 

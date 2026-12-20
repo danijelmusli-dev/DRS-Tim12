@@ -10,7 +10,7 @@ from typing import Final
 from flask import g
 
 from app.auth.services import authenticate_request
-from app.auth.types import AuthenticatedUser, Role
+from app.auth.types import ROLES, AuthenticatedUser, Role
 from app.common.errors import Forbidden
 
 _CURRENT_USER_KEY: Final = "current_user"
@@ -31,6 +31,9 @@ def role_required[**P, R](*roles: Role) -> Callable[[Callable[P, R]], Callable[P
     """Like ``login_required``, and the role read from the database must be one of ``roles``."""
     if not roles:
         raise ValueError("role_required needs at least one role")
+    unknown = {role for role in roles if role not in ROLES}
+    if unknown:  # a typo or a bare ``@role_required`` would otherwise mean a permanent 403 or a lost view
+        raise ValueError(f"role_required got unknown roles: {sorted(map(str, unknown))}")
     allowed = frozenset(roles)
 
     def decorator(view: Callable[P, R]) -> Callable[P, R]:

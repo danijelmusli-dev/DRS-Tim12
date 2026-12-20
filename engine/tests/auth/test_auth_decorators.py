@@ -79,3 +79,40 @@ def test_verify_socket_token_stub_refuses_everyone(token: str | None) -> None:
 
 def test_roles_match_the_contract() -> None:
     assert ROLES == ("hiker", "author", "admin")
+
+
+def test_role_required_rejects_unknown_roles() -> None:
+    with pytest.raises(ValueError, match="unknown roles"):
+        role_required("autor")  # type: ignore[arg-type]
+
+
+def test_bare_role_required_is_a_programming_error() -> None:
+    with pytest.raises(ValueError, match="unknown roles"):
+        role_required(_protected)  # type: ignore[arg-type]
+
+
+def test_role_required_without_login_is_401_not_403(app: Flask) -> None:
+    with app.test_request_context(), pytest.raises(Unauthorized):
+        _authors_only()
+
+
+def test_stacked_decorators_work(app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
+    @login_required
+    @role_required("admin")
+    def both() -> str:
+        return "ok"
+
+    _log_in_as(monkeypatch, "admin")
+    with app.test_request_context():
+        assert both() == "ok"
+
+
+def test_unauthenticated_route_returns_the_error_envelope(app: Flask) -> None:
+    @app.get("/_test/protected")
+    @login_required
+    def protected() -> str:
+        return "ok"
+
+    response = app.test_client().get("/_test/protected")
+    assert response.status_code == 401
+    assert response.get_json()["error"]["code"] == "UNAUTHORIZED"

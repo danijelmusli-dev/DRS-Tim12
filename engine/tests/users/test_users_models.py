@@ -45,3 +45,20 @@ def test_images_constraints() -> None:
     assert _check_names(table) == {"ck_images_content_type", "ck_images_size_bytes"}
     assert _fk_rules(table) == {"owner_id": "CASCADE"}
     assert not table.c.data.nullable
+
+
+def test_users_ddl_for_postgresql() -> None:
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateTable
+
+    ddl = str(CreateTable(_table(User)).compile(dialect=postgresql.dialect()))  # type: ignore[no-untyped-call]
+    assert "id INTEGER GENERATED ALWAYS AS IDENTITY" in ddl
+    assert "password_hash VARCHAR(255) NOT NULL" in ddl
+    assert "role VARCHAR(16) DEFAULT 'hiker' NOT NULL" in ddl
+    assert "created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL" in ddl
+    assert "CHECK (role IN ('hiker', 'author', 'admin'))" in ddl
+
+
+def test_users_role_index_is_descending_on_created_at() -> None:
+    index = next(i for i in _table(User).indexes if i.name == "ix_users_role_created_at")
+    assert [str(e) for e in index.expressions] == ["users.role", "users.created_at DESC"]

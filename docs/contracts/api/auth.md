@@ -31,7 +31,7 @@ Returned by register, login and `GET /api/auth/me`. Never contains `password_has
 | Field | Rule |
 |---|---|
 | `first_name`, `last_name` | required, trimmed, 1–50 characters |
-| `email` | required, valid address, max 254, stored lower-case; unique (case-insensitive) |
+| `email` | required, ASCII only, valid address, max 254, trimmed and stored lower-case; unique (the database `lower()` and Python `.lower()` agree only for ASCII) |
 | `password` | required on register, 8–128 characters, at least one letter and one digit |
 | `birth_date` | required, `YYYY-MM-DD`, not in the future, not before 1900-01-01 |
 | `gender` | required, `male` / `female` / `other` |
@@ -71,12 +71,24 @@ The password is hashed with argon2id before storing (REQ-70) and never returned 
 }
 ```
 
-The JWT carries only `sub` (user id as string), `jti`, `iat` and `exp`. The role is read from the database on every
+The JWT carries `sub` (user id as string), `jti`, `iat`, `exp` and the library's own `type`, `fresh`, `nbf`; no role or personal data. The role is read from the database on every
 request, so an approved author request works immediately and a deleted user's token stops working immediately.
 
-Failed-attempt rule (REQ-10): every wrong email or wrong password increases a counter for that email. The 3rd failure
-blocks the email for 15 minutes. While blocked, even the correct password is refused. A successful login clears the
-counter. Unknown emails are counted too, so the response never reveals whether an account exists.
+Failed-attempt rule (REQ-10). The email is trimmed and lower-cased first, so `A@x.com` and `a@x.com` share a counter.
+Order of steps (the counter is raised **before** the password is checked, so parallel requests cannot all slip past
+the limit):
+
+1. If the lock key exists: `423 ACCOUNT_LOCKED`.
+2. Raise the failure counter atomically (one Lua script or pipeline that also sets the TTL; a counter never exists without a TTL).
+3. Verify the password. For an unknown email verify against a fixed dummy argon2id hash, so the response time does not
+   reveal whether the account exists.
+4. Success: delete the counter, issue the token. Failure: if the counter reached 3, set the lock (15 minutes) and delete
+   the counter; answer `401` (or `423` if the lock was just set).
+
+While blocked, even the correct password is refused. Unknown emails are counted too.
+
+Known accepted risks: anyone who knows an email can lock that account for 15 minutes (including an admin); register's
+`409 CONFLICT` shows which emails exist (mandated by `conventions.md` §3).
 
 | Status | Code | When |
 |---|---|---|

@@ -16,14 +16,21 @@ logger = logging.getLogger(__name__)
 
 IMAGE_URL_PREFIX: Final = "/api/images/"
 STUB_IMAGE_URL: Final = f"{IMAGE_URL_PREFIX}0"
-_PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
-_JPEG_SIGNATURE: Final = b"\xff\xd8\xff"
+MAX_IMAGE_MB: Final = MAX_IMAGE_BYTES // (1024 * 1024)
+_SIGNATURES: Final = (
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+)
 
 
-def _is_supported_image(head: bytes) -> bool:
-    """JPEG, PNG or WebP by content (RIFF container with a WEBP tag), never by file name or header."""
-    is_webp = head[:4] == b"RIFF" and head[8:12] == b"WEBP"
-    return head.startswith((_JPEG_SIGNATURE, _PNG_SIGNATURE)) or is_webp
+def detect_content_type(head: bytes) -> str | None:
+    """Content type by the file signature (JPEG, PNG, WebP), never by file name or upload header; ``None`` if unsupported."""
+    for signature, content_type in _SIGNATURES:
+        if head.startswith(signature):
+            return content_type
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":  # RIFF container; WAVE and AVI are RIFF too
+        return "image/webp"
+    return None
 
 
 def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
@@ -32,8 +39,8 @@ def upload_image(file: FileStorage, *, owner_id: int | None = None) -> str:
     if not data:
         raise ValidationFailed("The image file is empty.", details={"image": ["The file is empty."]})
     if len(data) > MAX_IMAGE_BYTES:
-        raise PayloadTooLarge("The image is larger than 5 MB.")
-    if not _is_supported_image(data[:12]):
+        raise PayloadTooLarge(f"The image is larger than {MAX_IMAGE_MB} MB.")
+    if detect_content_type(data[:12]) is None:
         raise UnsupportedMediaType("Only JPEG, PNG and WebP images are allowed.")
     logger.info("uploads stub: image accepted, nothing stored (owner given: %s)", owner_id is not None)
     return STUB_IMAGE_URL

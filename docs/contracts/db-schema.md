@@ -30,7 +30,7 @@ Common rules as above (identity PKs, `TIMESTAMPTZ` UTC with `DEFAULT now()`, enu
 | `role` | `VARCHAR(16)` | no | `'hiker'` | `hiker`, `author`, `admin` |
 | `avatar_url` | `VARCHAR(512)` | yes | `NULL` | `/api/images/{id}` returned by `upload_image` |
 | `created_at` | `TIMESTAMPTZ` | no | `now()` | "Joined the platform" date (REQ-54) |
-| `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set on every update |
+| `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set by the ORM on every update (raw SQL updates do not touch it) |
 
 Constraints:
 
@@ -90,6 +90,9 @@ Other tables keep the **URL** returned by `upload_image` (`VARCHAR(512)`), not a
 `trail_logs`: `image_url` stays. Consequence: the database does not remove an image when the row that shows it is
 deleted. The module that owns that row calls `delete_image(url)` when it deletes or replaces the image. Images of a
 deleted user go with the user (`owner_id` cascade).
+
+> Accepted risk: no per-user storage limit yet (every registered user may upload images of up to 5 MB repeatedly).
+> A per-user cap can be added in `upload_image` later.
 
 > OPEN (C2, C3): images of a trail, its comments and its logs belong to different uploaders, so deleting a trail does not
 > delete them by cascade. C2 calls `delete_image` for the trail's images in its delete service; comment and log images
