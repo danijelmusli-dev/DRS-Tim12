@@ -29,16 +29,16 @@ Common rules as for C3: integer identity primary keys, `TIMESTAMPTZ` in UTC with
 | `author_id` | `INTEGER` | no | | FK → `users.id` `ON DELETE CASCADE` |
 | `massif_id` | `INTEGER` | no | | FK → `massifs.id` `ON DELETE RESTRICT` |
 | `name` | `VARCHAR(150)` | no | | |
-| `trail_type` | `VARCHAR(16)` | no | | `loop`, `one_way`, `summit`, `ridge`, `riverside` |
+| `trail_type` | `VARCHAR(32)` | no | | `loop`, `one_way`, `summit`, `ridge`, `riverside` |
 | `length_km` | `NUMERIC(6,2)` | no | | |
 | `ascent_m` | `INTEGER` | no | | Total ascent |
 | `peak_elevation_m` | `INTEGER` | no | | Highest point above sea level |
 | `peak_lat` | `DOUBLE PRECISION` | no | | Coordinates of the highest point (REQ-24) |
 | `peak_lon` | `DOUBLE PRECISION` | no | | |
-| `season` | `VARCHAR(16)` | no | | `spring`, `summer`, `autumn`, `winter`, `all_year` |
-| `start_time_of_day` | `VARCHAR(16)` | no | | `early_morning`, `morning`, `midday`, `afternoon` |
+| `season` | `VARCHAR(32)` | no | | `spring`, `summer`, `autumn`, `winter`, `all_year` |
+| `start_time_of_day` | `VARCHAR(32)` | no | | `early_morning`, `morning`, `midday`, `afternoon` |
 | `duration_min` | `INTEGER` | no | | Estimated duration in minutes |
-| `difficulty` | `VARCHAR(8)` | no | | `easy`, `medium`, `hard` |
+| `difficulty` | `VARCHAR(32)` | no | | `easy`, `medium`, `hard` |
 | `group_size` | `INTEGER` | no | | Recommended group size |
 | `equipment` | `VARCHAR(2000)` | no | | Required equipment |
 | `image_url` | `VARCHAR(512)` | yes | `NULL` | URL returned by `upload_image` (C1) |
@@ -48,9 +48,11 @@ Common rules as for C3: integer identity primary keys, `TIMESTAMPTZ` in UTC with
 Constraints: one `CHECK` per enumeration column (`ck_trails_<column>`) and per range in `api/trails.md`
 (`length_km`, `ascent_m`, `peak_elevation_m`, `peak_lat`, `peak_lon`, `duration_min`, `group_size`).
 
+`updated_at` is also set when only the sections or tags change (the update service sets it).
+
 Indexes: `ix_trails_author_id`, `ix_trails_massif_id`, `ix_trails_created_at`.
 
-### `trail_steps` — route description by sections (REQ-23)
+### `trail_sections` — route description by sections (REQ-23)
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
@@ -59,16 +61,27 @@ Indexes: `ix_trails_author_id`, `ix_trails_massif_id`, `ix_trails_created_at`.
 | `position` | `INTEGER` | no | | Order of the section, from 1 |
 | `description` | `VARCHAR(2000)` | no | | |
 
-`uq_trail_steps_trail_position`: `UNIQUE (trail_id, position)`.
+`uq_trail_sections_trail_id_position`: `UNIQUE (trail_id, position) DEFERRABLE INITIALLY DEFERRED` (checked at commit,
+so the sections of a trail can be replaced in one transaction).
 
-### `trail_tags` — extra tags of a trail (REQ-23)
+### `tags` — the extra tags a trail can have (REQ-23)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `code` | `VARCHAR(32)` | no | | `marked`, `water_source`, `mountain_hut`, `child_friendly`, `pets_allowed` |
+
+`uq_tags_code`: `UNIQUE (code)`; `ck_tags_code` allows only the five values (no free text). The five rows and the massifs
+are inserted by a data migration in T-1.5 (the API shows and accepts the `code`).
+
+### `trail_tags` — tags of a trail
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
-| `tag` | `VARCHAR(32)` | no | | `marked`, `water_source`, `mountain_hut`, `child_friendly`, `pets_allowed` |
+| `tag_id` | `INTEGER` | no | | FK → `tags.id` `ON DELETE CASCADE` |
 
-PK `pk_trail_tags` on `(trail_id, tag)`; `ck_trail_tags_tag` allows only the five values (no free text).
+PK `pk_trail_tags` on `(trail_id, tag_id)`.
 
 ### `ratings` (REQ-26)
 

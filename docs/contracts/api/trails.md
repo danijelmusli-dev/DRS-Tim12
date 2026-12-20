@@ -1,4 +1,4 @@
-# API: trails (trails, steps, tags, massifs)
+# API: trails (trails, sections, tags, massifs)
 
 > **Status: DRAFT (T-0.8).** Owner: C2 Kiki. Blueprint `engine/app/trails/`. Envelope, errors, status codes and
 > pagination follow `conventions.md` (§2 – §4); only module-specific details are written here.
@@ -27,7 +27,7 @@
   "difficulty": "hard",
   "group_size": 4,
   "equipment": "Planinarske cipele, vetrovka, 2 l vode",
-  "steps": [
+  "sections": [
     { "position": 1, "description": "Od doma do sedla kroz bukovu šumu." },
     { "position": 2, "description": "Grebenom do vrha." }
   ],
@@ -84,7 +84,7 @@ JSON. The image is uploaded separately (see "Trail image"). Every field is requi
 | `difficulty` | string | value from the table |
 | `group_size` | integer | 1 – 100; recommended group size |
 | `equipment` | string | 1 – 2000 characters after trimming |
-| `steps` | array | 1 – 50 items `{ "description": string, 1 – 2000 characters after trimming }`; array order gives `position` (from 1) |
+| `sections` | array | 1 – 50 items `{ "description": string, 1 – 2000 characters after trimming }`; array order gives `position` (from 1) |
 | `tags` | array of strings | values from the table, no duplicates; default `[]` |
 
 Unknown fields give `422`. `author_id` always comes from the token, never from the request.
@@ -121,7 +121,7 @@ The weather, logs and follow state of the trail page come from their own endpoin
 
 ## PUT `/api/trails/{trail_id}`: update a trail
 
-- Auth: the author who published it (REQ-25). Request: complete trail input (steps and tags are replaced).
+- Auth: the author who published it (REQ-25). Request: complete trail input (sections and tags are replaced).
   Response `200`: `{ "data": <trail object> }`.
 - Side effects, after commit: `invalidate_trail_caches()`; when `peak_lat` or `peak_lon` changed,
   `invalidate_weather_cache(lat, lon)` (C4) for the old and for the new location (REQ-62).
@@ -135,7 +135,7 @@ The weather, logs and follow state of the trail page come from their own endpoin
 ## DELETE `/api/trails/{trail_id}`: delete a trail
 
 - Auth: the author who published it (REQ-25). Response `204`.
-- The database cascades to steps, tags, ratings, comments, favorites, follows, traversal logs and trail notifications
+- The database cascades to sections, tag links, ratings, comments, favorites, follows, traversal logs and trail notifications
   (`conventions.md` §5).
 - Before the delete: `delete_trail_log_images(trail_id)` (C3, expected), because the cascade does not pass through
   C3's services.
@@ -174,5 +174,5 @@ The weather, logs and follow state of the trail page come from their own endpoin
 
 - Auth: logged in. Not paginated, ordered by name. Response `200`: `{ "data": [ { "id": 3, "name": "Stara planina" } ] }`.
 
-> OPEN: the spec does not say who maintains massifs. Proposal: a fixed list inserted by the T-1.5 migration
+> OPEN: the spec does not say who maintains massifs. Proposal: a fixed list inserted by a T-1.5 data migration
 > (starting with the spec's examples Stara planina, Kopaonik, Tara, Zlatibor); no endpoint creates or edits them.
