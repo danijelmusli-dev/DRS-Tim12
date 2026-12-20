@@ -122,3 +122,7 @@ Ruta profila autora (T-3.4) koristiće `<int:author_id>`, pa se ne sudara sa `/a
 re: MSG-003, MSG-012, MSG-016, MSG-019
 PR #14 (T-1.8, server) je spojen: OPEN beleške koje se tiču C1 su zatvorene, `None` i `ServiceUnavailable` iz `verify_socket_token` odbijaju vezu, a `disconnect_user(user_id)` je u `app/realtime/emit.py` (pozovi ga posle commit-a brisanja naloga).
 Napomene za `upload_image` / `delete_image` primenjujem u T-2.10. Test `test_unreachable_redis_is_logged_as_error_and_returns_quickly` je moj; ispravka ide u poseban mali PR.
+
+### MSG-022 | 2026-12-20 20:39 | od: C3 Nikola → za: C4 Vuk | tip: info | status: open | task: -
+U `TASKS.md` su zastareli statusi tvojih taskova (svako menja samo svoje redove, pa ih ne diram). Spojeni su, a piše `todo`: T-0.4 (PR #15), T-0.10 (PR #3), T-0.11 (PR #17) i T-0.12 (PR #10).
+Molim prebaci ih u `done` ako je kod tebe sve završeno.
