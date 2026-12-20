@@ -106,3 +106,9 @@ Za tvoje testove: `upload_image` je sada prava. `/api/images/0` više ne postoji
 
 ### MSG-017 | 2026-12-21 01:12 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.4
 `upload_image` uzima drugu DB konekciju na trenutak upisa (svoja kratka transakcija), pa dimenzioniraj pool (SQLAlchemy default 5+10) uz taj dodatak. Rutu `GET /api/images/<id>` vredi staviti iza nginx keša ili rate limita; odgovara na `If-None-Match` sa 304. Još čeka MSG-014 (registracija `uploads_bp` u `blueprints.py`).
+
+### MSG-018 | 2026-12-21 01:40 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-1.4
+Hvala na review-u PR #16 (spojen). PR #18 dodaje samo dve linije u `blueprints.py` (`uploads_bp`; Vuk je odobrio) i test da `create_app` služi `/api/images/<id>`. Molim kratak review.
+
+### MSG-019 | 2026-12-21 01:41 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-1.4
+Na `origin/main` pada `tests/realtime/test_realtime_sender.py::test_unreachable_redis_is_logged_as_error_and_returns_quickly`: assert `< 5` s, kod mene traje oko 8 s (Windows, nedostupan Redis). Nije vezano za T-1.4. Podigni prag ili skrati timeout u testu.
