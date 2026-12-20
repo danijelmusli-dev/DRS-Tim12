@@ -1,4 +1,4 @@
-// Stub created by the React skeleton (decision P10). Owner: C1.
+// The only place that touches localStorage for the access token (decision P9). Owner: C1.
 const TOKEN_KEY = 'drs.access_token';
 
 export function getToken(): string | null {
