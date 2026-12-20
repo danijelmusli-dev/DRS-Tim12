@@ -47,7 +47,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - `git push --force origin coord` biva odbijen.
 
 ### T-0.3 · Engine kostur
-- **Vlasnik:** C4 Vuk · **Grana:** `vuk/T-0.3-engine-skeleton` · **Status:** todo
+- **Vlasnik:** C4 Vuk · **Grana:** `vuk/T-0.3-engine-skeleton` · **Status:** done
 - **REQ:** REQ-05, REQ-06, REQ-66, REQ-72, REQ-74, REQ-75
 - **Opis:** Flask app factory, `config.py` (sve iz env), `extensions.py` (SQLAlchemy, Migrate, JWT, SocketIO, CORS), `common/` (envelope, greške, paginacija po `conventions.md`), `infra/redis.py` `get_redis()`, `infra/queue.py` `get_queue()`, `GET /api/health`, stub blueprint-i za sve module (P3, P10; PR odobravaju vlasnici tih foldera), Flask-Migrate init, venv + pinovani `requirements*.txt`, pytest/ruff/mypy konfiguracija.
 - **Zavisnosti:** blokiran od T-0.1; blokira T-0.4, T-0.5, T-0.7–T-0.10 i sav backend.
@@ -118,6 +118,20 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Opis:** `api/weather.md`, potvrda ili izmena `conventions.md`, kostur `redis-keys.md`; stub-ovi `get_weather(lat, lon)`, `invalidate_weather_cache(lat, lon)`.
 - **Zavisnosti:** blokiran od T-0.3; blokira T-1.10+.
 - **Prihvatanje:** `conventions.md` bez oznake DRAFT; stub `get_weather` vraća `{"status": "unavailable", ...}`; ugovor odobren od C3 i C2.
+
+### T-0.11 · Početna migracija cele šeme
+- **Vlasnik:** C4 Vuk · **Grana:** `vuk/T-0.11-initial-schema` · **Status:** todo
+- **REQ:** REQ-71 (PostgreSQL), REQ-72
+- **Opis:** posle merge-a modela C1/C2/C3: `flask db migrate -m "initial schema"` na svežem `main`-u, ručni pregled (FK redosled, CHECK, indeksi), `upgrade` + `downgrade` na čistom Postgres-u, integracioni test da sve tabele postoje. Vidi `PLAN.md` (talas 1.5).
+- **Zavisnosti:** blokiran od T-0.7, T-0.8, T-0.9, T-0.12; blokira sve funkcionalnosti nad bazom.
+- **Prihvatanje:** `\dt` prikazuje sve tabele iz `db-schema.md`; jedna Alembic glava; `downgrade base` radi.
+
+### T-0.12 · Registar modela
+- **Vlasnik:** C4 Vuk · **Grana:** `vuk/T-0.12-model-registry` · **Status:** todo
+- **REQ:** REQ-71
+- **Opis:** `engine/app/models.py` importuje sve `*/models.py` (prazni stub fajlovi po P10); `migrations/env.py` `target_metadata = db.metadata`. Ide PRE modela ostalih članova.
+- **Zavisnosti:** blokiran od T-0.3; blokira T-0.11.
+- **Prihvatanje:** `db.metadata.tables` sadrži tabele svih modula; testovi prolaze.
 
 ---
 
