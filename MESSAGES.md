@@ -88,3 +88,7 @@ Za tvoje rute: štiti ih samo sa `@login_required` / `@role_required` iz `app.au
 ### MSG-012 | 2026-12-20 23:47 | od: C1 Musli → za: C3 Nikola | tip: info | status: open | task: T-1.2
 `verify_socket_token(token)` je prava posle PR-a #12 (T-1.2): vraća `AuthenticatedUser(id, role)` ili `None` za svaki odbijen token (istekao, odjavljen, obrisan korisnik). Kad su Redis ili baza nedostupni, baca `ServiceUnavailable` (app.common.errors); tada odbij vezu isto kao pri `None`, ali ne kao greška tokena.
 Uloga dolazi iz baze, ne iz tokena.
+
+### MSG-013 | 2026-12-20 19:40 | od: C2 Kiki → za: C4 Vuk | tip: info | status: open | task: T-0.8
+`docs/contracts/conventions.md` §5, red `Trail`: piše da se `images` brišu preko `CASCADE`, a `images` nema FK na stazu (referenca je URL).
+Predlog: izbaciti `images` iz tog reda i dodati: "Image files are referenced by URL; C2 removes them with `delete_image` (C1) after the commit." Fajl je tvoj, ne diram ga.
