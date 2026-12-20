@@ -18,6 +18,13 @@ from app.users.services import create_user, get_user
 bp = Blueprint("auth", __name__, url_prefix="/api")
 
 
+@bp.after_request
+def no_store(response: Response) -> Response:
+    """Tokens and personal data must not be kept by a browser or proxy cache."""
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def json_object() -> dict[str, Any]:
     """The JSON body as an object. ``force`` ignores the Content-Type, so a wrong header still gets a 400, not a 415."""
     try:

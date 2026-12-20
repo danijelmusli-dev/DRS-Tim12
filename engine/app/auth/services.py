@@ -2,17 +2,17 @@
 
 import logging
 from dataclasses import dataclass
-from functools import cache
 from secrets import token_urlsafe
 from typing import Final, cast
 
-from sqlalchemy.exc import SQLAlchemyError
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from app.auth import lockout, tokens
 from app.auth.passwords import hash_password, needs_rehash, verify_password
 from app.auth.tokens import TokenClaims
 from app.auth.types import ROLES, AuthenticatedUser, Role
-from app.common.errors import Unauthorized
+from app.common.errors import ServiceUnavailable, Unauthorized
 from app.extensions import db
 from app.users.models import User
 from app.users.services import get_user_by_email
@@ -37,25 +37,23 @@ class VerifiedToken:
     user: AuthenticatedUser
 
 
-@cache
-def _dummy_password_hash() -> str:
-    """Hash checked for an unknown email, so the answer takes as long as for a real account (no account probing)."""
-    return hash_password(token_urlsafe(32))
+# Checked for an unknown email, so the answer takes as long as for a real account (no account probing). Made once at
+# import, so the first unknown-email login of a worker is not slower than the others.
+_DUMMY_PASSWORD_HASH: Final = hash_password(token_urlsafe(32))
 
 
 def login(email: str, password: str) -> LoginResult:
     """Check the credentials and issue an access token (REQ-08, REQ-09, REQ-10).
 
-    ``email`` is already trimmed and lower-cased. The attempt is counted before the password is checked.
+    The attempt is counted (and the lock checked) before the password is checked.
 
     Raises:
         AccountLocked: the account is locked (423), or this failure was the last one allowed.
         Unauthorized: wrong email or password, with the same message for both.
     """
-    lockout.ensure_not_locked(email)
     attempt = lockout.count_attempt(email)
     user = get_user_by_email(email)
-    password_hash = user.password_hash if user is not None else _dummy_password_hash()
+    password_hash = user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
     password_ok = verify_password(password_hash, password)
     if user is None or not password_ok:
         if attempt >= lockout.LOGIN_MAX_FAILURES:
@@ -71,8 +69,14 @@ def _upgrade_password_hash(user: User, password: str) -> None:
     """Store a fresh hash when the stored one uses weaker parameters; a failure here must not fail the login."""
     if not needs_rehash(user.password_hash):
         return
+    new_hash = hash_password(password)
     try:
-        user.password_hash = hash_password(password)
+        # Only if the hash is still the one that was verified: a password changed meanwhile must not be reverted.
+        db.session.execute(
+            db.update(User)
+            .where(User.id == user.id, User.password_hash == user.password_hash)
+            .values(password_hash=new_hash)
+        )
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -115,13 +119,20 @@ def authenticate_request() -> AuthenticatedUser:
 
 
 def verify_socket_token(token: str | None) -> AuthenticatedUser | None:
-    """Same checks as ``authenticate_request`` for the Socket.IO handshake; ``None`` means refuse the connection."""
+    """Same checks as ``authenticate_request`` for the Socket.IO handshake; ``None`` means refuse the connection.
+
+    Raises:
+        ServiceUnavailable: Redis or the database is down (the caller refuses the connection too).
+    """
     if not isinstance(token, str) or not token:
         return None
     try:
         return _verify(token).user
     except Unauthorized:
         return None
+    except (RedisError, OperationalError):
+        logger.error("Socket token check failed: Redis or the database is unavailable", exc_info=True)
+        raise ServiceUnavailable from None
 
 
 def logout(verified: VerifiedToken) -> None:

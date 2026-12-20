@@ -66,6 +66,8 @@ Ownership checks (e.g. "only the author of this trail") stay in the module that 
 **Implemented (T-1.2).** `authenticate_request() -> AuthenticatedUser` in `engine/app/auth/services.py`, which the
 decorators call, checks the `Authorization: Bearer` token (signature, expiry, type `access`), the Redis blacklist and
 that the user still exists, and reads the role from the database. A Redis or database outage answers `503` (fail closed).
+Other modules must protect endpoints only with `@login_required` / `@role_required` from `app.auth.decorators`, never
+with Flask-JWT-Extended's own `@jwt_required`, which skips the blacklist and the database role check.
 Other modules can still test their endpoints without logging in by patching it:
 
 ```python
@@ -90,7 +92,8 @@ def verify_socket_token(token: str | None) -> AuthenticatedUser | None:
     """
 ```
 
-**Implemented (T-1.2):** same checks as `authenticate_request`; returns `None` for every refused token.
+**Implemented (T-1.2):** same checks as `authenticate_request`; returns `None` for every refused token. When Redis or
+the database is down it raises `ServiceUnavailable` (the caller refuses the connection too).
 
 ### `upload_image` / `delete_image` — `engine/app/uploads/services.py`
 
