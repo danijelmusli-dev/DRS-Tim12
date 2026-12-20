@@ -225,10 +225,12 @@ export function ProtectedRoute(): JSX.Element;
 export function RoleRoute(props: { roles: Role[] }): JSX.Element;
 ```
 
-`User` and `Role` types match the user object in `api/auth.md`. **Stub:** `AuthProvider` renders its children (already
-in the skeleton). `useAuth`, `ProtectedRoute` and `RoleRoute` are NOT in the skeleton yet: C1 adds them in T-1.3
-(before C2's T-1.7). Until then `useAuth` returns `user: null`, `isLoading: false` and functions that reject with
-"not implemented".
+`User` and `Role` types match the user object in `api/auth.md`. **Real since T-1.3:** `AuthProvider` checks the stored
+token with `GET /api/auth/me` at start. `useAuth`, `ProtectedRoute` (redirects to `/login` and remembers the page in
+`location.state.from`) and `RoleRoute` (shows an access-denied message for a wrong role) are implemented. `logout()`
+always clears the local session, even when the request fails. `useAuth` outside an `AuthProvider` returns the logged-out
+value (`user: null`, `isLoading: false`, functions that reject) and never throws. The user menu (login and register
+links, or the name and "Odjava") is contributed through the `navigation` export of `features/auth/routes.tsx`, order 1000.
 
 
 ## C2 Kiki
