@@ -56,6 +56,12 @@ button {
   padding: var(--space);
 }
 
+.app-footer {
+  padding: 0 var(--space);
+  text-align: center;
+  font-size: 0.85rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;
