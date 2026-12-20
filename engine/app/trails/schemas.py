@@ -23,6 +23,7 @@ from app.users.models import User
 
 NAME_MIN_LENGTH: Final = 3
 MAX_SECTIONS: Final = 50
+MAX_TAGS: Final = len(TagCode)  # without duplicates there cannot be more
 MAX_DATABASE_ID: Final = 2**31 - 1  # ids are 32-bit INTEGER columns
 LENGTH_KM_MAX: Final = Decimal(1000)
 LENGTH_KM_DECIMALS: Final = 2
@@ -92,6 +93,19 @@ class MultilineText(fields.String):
         return text
 
 
+class BoundedList(fields.List[Any]):
+    """A list that is refused for its length before any item is validated, so a huge array costs nothing."""
+
+    def __init__(self, inner: fields.Field[Any], *, max_items: int, **kwargs: Any) -> None:
+        super().__init__(inner, **kwargs)
+        self.max_items = max_items
+
+    def _deserialize(self, value: Any, attr: str | None, data: Any, **kwargs: Any) -> list[Any]:
+        if isinstance(value, list) and len(value) > self.max_items:
+            raise ValidationError(f"At most {self.max_items} items.")
+        return super()._deserialize(value, attr, data, **kwargs)
+
+
 def _no_duplicates(values: list[Any]) -> None:
     if len(set(values)) != len(values):
         raise ValidationError("Duplicate values are not allowed.")
@@ -135,10 +149,12 @@ class TrailInputSchema(Schema):
     difficulty = fields.Enum(Difficulty, by_value=True, required=True)
     group_size = _integer(1, 100)
     equipment = MultilineText(required=True, validate=validate.Length(min=1, max=EQUIPMENT_LENGTH))
-    sections = fields.List(
-        fields.Nested(SectionSchema), required=True, validate=validate.Length(min=1, max=MAX_SECTIONS)
+    sections = BoundedList(
+        fields.Nested(SectionSchema), max_items=MAX_SECTIONS, required=True, validate=validate.Length(min=1)
     )
-    tags = fields.List(fields.Enum(TagCode, by_value=True), load_default=list, validate=_no_duplicates)
+    tags = BoundedList(
+        fields.Enum(TagCode, by_value=True), max_items=MAX_TAGS, load_default=list, validate=_no_duplicates
+    )
 
     @post_load
     def to_trail_input(self, data: dict[str, Any], **_kwargs: Any) -> TrailInput:

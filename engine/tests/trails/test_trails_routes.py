@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from flask.testing import FlaskClient
-from sqlalchemy import func
+from sqlalchemy import event, func
 
 from app.extensions import db
 from app.social import services as social_services
@@ -57,7 +57,11 @@ def test_an_author_publishes_a_trail_and_gets_the_full_object(
     trail = response.get_json()["data"]
     assert trail["name"] == "Uspon na Midžor"
     assert trail["massif"] == {"id": trail_body["massif_id"], "name": "Stara planina"}
-    assert trail["length_km"] == 14.2
+    plain = (
+        "trail_type", "length_km", "ascent_m", "peak_elevation_m", "peak_lat", "peak_lon",
+        "season", "start_time_of_day", "duration_min", "difficulty", "group_size",
+    )  # fmt: skip
+    assert {name: trail[name] for name in plain} == {name: trail_body[name] for name in plain}
     assert trail["equipment"] == "Planinarske cipele\nVetrovka"
     assert trail["sections"] == [
         {"position": 1, "description": "Od doma do sedla."},
@@ -231,11 +235,32 @@ def test_the_author_replaces_the_trail_with_its_sections_and_tags(
 ) -> None:
     headers = headers_for()
     trail_id = _create(trails_client, headers, trail_body)
-    changed = {**trail_body, "name": "Novi naziv", "sections": [{"description": "Jedina deonica."}], "tags": []}
+    scalars = {
+        "trail_type": "ridge",
+        "length_km": 3.5,
+        "ascent_m": 120,
+        "peak_elevation_m": 800,
+        "peak_lat": 44.1,
+        "peak_lon": 19.4,
+        "season": "winter",
+        "start_time_of_day": "midday",
+        "duration_min": 90,
+        "difficulty": "easy",
+        "group_size": 2,
+        "equipment": "Štapovi",
+    }
+    changed = {
+        **trail_body,
+        **scalars,
+        "name": "Novi naziv",
+        "sections": [{"description": "Jedina deonica."}],
+        "tags": [],
+    }
     response = trails_client.put(f"/api/trails/{trail_id}", json=changed, headers=headers)
     assert response.status_code == 200, response.get_json()
     trail = response.get_json()["data"]
     assert (trail["name"], trail["tags"]) == ("Novi naziv", [])
+    assert {name: trail[name] for name in scalars} == scalars
     assert trail["sections"] == [{"position": 1, "description": "Jedina deonica."}]
     assert _count(TrailSection) == 1
     assert _count(trail_tags) == 0
@@ -372,6 +397,56 @@ def test_a_new_image_is_discarded_when_the_trail_cannot_be_updated(
     monkeypatch.setattr(services, "upload_image", upload_then_delete_trail)
     assert _put_image(trails_client, headers, trail_id).status_code == 404
     assert _count(Image) == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "items"),
+    [("sections", [{"description": ""}] * 51), ("tags", ["free_wifi"] * 6)],
+)
+def test_a_too_long_list_is_refused_without_validating_its_items(
+    trails_client: FlaskClient,
+    headers_for: Headers,
+    trail_body: dict[str, Any],
+    field: str,
+    items: list[Any],
+) -> None:
+    response = trails_client.post("/api/trails", json={**trail_body, field: items}, headers=headers_for())
+    assert response.status_code == 422
+    details = response.get_json()["error"]["details"]
+    assert [key for key in details if key.startswith(field)] == [field]
+
+
+# ----- row lock -----
+
+
+@pytest.mark.parametrize("change", ["update", "delete", "set image", "remove image"])
+def test_every_change_locks_the_trail_row(
+    trails_client: FlaskClient, headers_for: Headers, trail_body: dict[str, Any], change: str
+) -> None:
+    headers = headers_for()
+    trail_id = _create(trails_client, headers, trail_body)
+    url = f"/api/trails/{trail_id}"
+    assert _put_image(trails_client, headers, trail_id).status_code == 200
+    statements: list[str] = []
+
+    def record(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", record)
+    try:
+        if change == "update":
+            response = trails_client.put(url, json=trail_body, headers=headers)
+        elif change == "delete":
+            response = trails_client.delete(url, headers=headers)
+        elif change == "set image":
+            response = _put_image(trails_client, headers, trail_id, JPEG)
+        else:
+            response = trails_client.delete(f"{url}/image", headers=headers)
+    finally:
+        event.remove(db.engine, "before_cursor_execute", record)
+
+    assert response.status_code in (200, 204)
+    assert any("FROM trails" in sql and "FOR UPDATE" in sql for sql in statements)
 
 
 # ----- caches -----

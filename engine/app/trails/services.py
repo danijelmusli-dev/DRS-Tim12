@@ -72,6 +72,8 @@ def create_trail(author_id: int, data: TrailInput) -> Trail:
 def update_trail(trail_id: int, author_id: int, data: TrailInput) -> Trail:
     """Replace every field of the trail, including its sections and tags."""
     trail = get_owned_trail(trail_id, author_id, lock=True)
+    # A moved peak must also invalidate the weather cache of the old and new location (REQ-62). C4's
+    # invalidate_weather_cache does not exist yet, so the call is added here in T-2.9.
     _apply(trail, data)
     trail.updated_at = func.now()  # also when only the sections or the tags changed
     db.session.commit()

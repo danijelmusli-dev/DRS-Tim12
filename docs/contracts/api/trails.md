@@ -129,6 +129,9 @@ The weather, logs and follow state of the trail page come from their own endpoin
 - Side effects, after commit: `invalidate_trail_caches()`; when `peak_lat` or `peak_lon` changed,
   `invalidate_weather_cache(lat, lon)` (C4) for the old and for the new location (REQ-62).
 
+> `invalidate_weather_cache` does not exist yet (C4). Until T-2.9 adds it and the call, moving the peak invalidates
+> no weather cache; there is no weather cache either.
+
 | Status | Code | When |
 |---|---|---|
 | 403 | `FORBIDDEN` | Not the author of this trail |
