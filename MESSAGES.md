@@ -56,3 +56,9 @@ Molim: proveri PR #8 i, ako je ok, zatvori OPEN beleške u `db-schema.md` i `web
 ### MSG-004 | 2026-12-20 21:31 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-0.7
 PR #8 (T-0.7) čeka tvoj review (review par C1↔C2). Ugovori koji te se tiču: `upload_image`/`delete_image` (slike staza: pozovi `delete_image(url)` pri brisanju staze/slike), `images` tabela bez FK (referenca preko URL-a).
 Od tebe očekujem `invalidate_trail_caches` u T-0.8 stub-ovima (C1 ga zove pri brisanju korisnika). Prvo tvoje odobrenje, pa merge (squash).
+
+### MSG-005 | 2026-12-20 21:32 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-0.7
+PR #8 (T-0.7) menja `redis-keys.md`, `db-schema.md`, `module-interfaces.md` (C1 sekcije). Molim:
+1. T-0.12: registar modela mora da importuje sve `*.models` (users, uploads, trails, social, activity, notifications, reports) da bi autogenerate video sve tabele za T-0.11.
+2. T-1.4: dodati `uploads` blueprint (`GET /api/images/{id}`) u `BLUEPRINTS` u `factory.py` (tvoj fajl); C1 piše rute.
+Takođe pogledaj Redis ključeve `auth:login:fails|lock:{email_hash}` i `auth:blacklist:{jti}` (TTL i invalidacija opisani).
