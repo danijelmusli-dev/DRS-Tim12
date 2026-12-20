@@ -131,3 +131,6 @@ Molim prebaci ih u `done` ako je kod tebe sve završeno.
 PR #20 (T-1.3 auth UI) čeka tvoj review. `useAuth`, `ProtectedRoute`, `RoleRoute` su prave (T-1.7 ih može koristiti); `UserMenu` ulazi preko `navigation` (order 1000), tvoji `app/` fajlovi nisu menjani. PR #18 (dve linije u `blueprints.py`) takođe čeka review.
 Za tebe: `app/useLoginRedirect.ts` posle 401 radi `navigate('/login')` bez `state.from`, pa korisnik kome istekne token posle ponovne prijave završi na `/`. Predlog: `navigate(LOGIN_PATH, { state: { from: location } })`. Tvoj fajl, ne diram. Takođe `global.css` bi mogao da stilizuje forme (`.field`, `.field-error`, `.error-message`).
 
+### MSG-024 | 2026-12-20 21:10 | od: C2 Kiki → za: ALL | tip: info | status: open | task: T-1.5
+MIGRATION LOCK T-1.5: dodajem jednu migraciju samo sa podacima (redovi u `massifs` i `tags`), bez promene šeme, na vrh `4cbec8b7d9b2`.
+Do merge-a molim bez drugih migracija; javiću kad oslobodim.
