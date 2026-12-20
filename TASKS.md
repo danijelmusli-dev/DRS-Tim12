@@ -79,7 +79,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - Integracioni testovi koriste PostgreSQL, ne SQLite.
 
 ### T-0.6 · React kostur
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-0.6-react-skeleton` · **Status:** review
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-0.6-react-skeleton` · **Status:** done
 - **REQ:** REQ-04, REQ-72, REQ-73, REQ-77
 - **Opis:** Vite + React + TypeScript, layout, Axios instanca sa JWT interceptorom i centralnim rukovanjem greškama (`error.code`), čitanje runtime `window.__CONFIG__` iz `config.js` (fajl pravi C4 u T-0.4; za lokalni `npm run dev` C2 drži primer u `client/src/app/config.ts` sa podrazumevanim vrednostima), zajedničke komponente (forma, modal, paginacija, prikaz greške), ESLint, Prettier, Vitest.
   Mesta za ostale module (odluka P9), da niko kasnije ne menja `app/`: `app/routes.tsx` skuplja `features/*/routes.tsx` (svaki modul izvozi svoje rute), `app/providers.tsx` montira `AuthProvider` (C1) i `SocketProvider` (C3); interceptor čita i briše token samo preko `features/auth/tokenStorage.ts` (ugovor C1). Prazne stub fajlove u tuđim folderima pravi ovaj task (odluka P10); PR odobravaju vlasnici svih foldera u kojima su stub-ovi, a stub-ovi od merge-a pripadaju vlasniku foldera.
