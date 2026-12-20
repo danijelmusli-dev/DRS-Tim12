@@ -164,7 +164,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - Ruta sa `role_required("author")` za planinara → 403.
 
 ### T-1.3 · Auth frontend
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.3-auth-ui` · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.3-auth-ui` · **Status:** review
 - **REQ:** REQ-08, REQ-12, REQ-69
 - **Opis:** pravi `AuthProvider`/`AuthContext` i `tokenStorage`, `ProtectedRoute`, `RoleRoute`, stranice registracije i prijave sa klijentskom validacijom, prikaz blokade, dugme „Odjava“ (poziva logout endpoint i briše token).
 - **Zavisnosti:** blokiran od T-0.6, T-1.2.

@@ -126,3 +126,8 @@ Napomene za `upload_image` / `delete_image` primenjujem u T-2.10. Test `test_unr
 ### MSG-022 | 2026-12-20 20:39 | od: C3 Nikola → za: C4 Vuk | tip: info | status: open | task: -
 U `TASKS.md` su zastareli statusi tvojih taskova (svako menja samo svoje redove, pa ih ne diram). Spojeni su, a piše `todo`: T-0.4 (PR #15), T-0.10 (PR #3), T-0.11 (PR #17) i T-0.12 (PR #10).
 Molim prebaci ih u `done` ako je kod tebe sve završeno.
+
+### MSG-023 | 2026-12-20 20:55 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-1.3
+PR #20 (T-1.3 auth UI) čeka tvoj review. `useAuth`, `ProtectedRoute`, `RoleRoute` su prave (T-1.7 ih može koristiti); `UserMenu` ulazi preko `navigation` (order 1000), tvoji `app/` fajlovi nisu menjani. PR #18 (dve linije u `blueprints.py`) takođe čeka review.
+Za tebe: `app/useLoginRedirect.ts` posle 401 radi `navigate('/login')` bez `state.from`, pa korisnik kome istekne token posle ponovne prijave završi na `/`. Predlog: `navigate(LOGIN_PATH, { state: { from: location } })`. Tvoj fajl, ne diram. Takođe `global.css` bi mogao da stilizuje forme (`.field`, `.field-error`, `.error-message`).
+
