@@ -8,6 +8,7 @@ import { ErrorMessage, Spinner, TextField } from '../../shared/components';
 import { applyServerErrors } from '../../shared/forms/applyServerErrors';
 import { lockSeconds } from './authApi';
 import { lockedMessage } from './lockMessage';
+import { clearPasswordChanged, wasPasswordChanged } from './passwordNotice';
 import { HOME_PATH, REGISTER_PATH } from './paths';
 import { loginSchema, type LoginData, type LoginInput } from './validation';
 import { useAuth } from './useAuth';
@@ -41,6 +42,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const state = useLocation().state as LoginLocationState | null;
   const [formError, setFormError] = useState<string | null>(null);
+  const [passwordChanged] = useState(wasPasswordChanged);
   const {
     register,
     handleSubmit,
@@ -55,6 +57,7 @@ export function LoginPage() {
     setFormError(null);
     try {
       await login(email, password);
+      clearPasswordChanged();
       await navigate(destinationAfterLogin(state), { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.status === 423) {
@@ -69,6 +72,7 @@ export function LoginPage() {
     <section>
       <h1>Prijava</h1>
       {state?.registered && <p role="status">Nalog je napravljen. Prijavite se.</p>}
+      {passwordChanged && <p role="status">Lozinka je promenjena. Prijavite se novom lozinkom.</p>}
       <form onSubmit={(event) => void handleSubmit(onSubmit)(event)} noValidate>
         <ErrorMessage message={formError} />
         <TextField

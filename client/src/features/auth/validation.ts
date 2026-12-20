@@ -114,3 +114,11 @@ export type RegistrationInput = z.input<typeof registrationSchema>;
 export type RegistrationData = z.output<typeof registrationSchema>;
 export type LoginInput = z.input<typeof loginSchema>;
 export type LoginData = z.output<typeof loginSchema>;
+
+/** Single-field rules, reused by the profile form so both screens validate alike. */
+export {
+  text as textRule,
+  email as emailRule,
+  birthDate as birthDateRule,
+  registrationPassword as newPasswordRule,
+};

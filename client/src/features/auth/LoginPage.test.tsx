@@ -1,8 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../app/api/errors';
 import { LoginPage } from './LoginPage';
+import { markPasswordChanged, wasPasswordChanged } from './passwordNotice';
 import { hiker, renderAt } from './testUtils';
 
 const routes = [
@@ -19,6 +20,10 @@ async function fill(email: string, password: string) {
 }
 
 describe('LoginPage', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
   it('does not send a request with an invalid email', async () => {
     const login = vi.fn();
     renderAt('/login', routes, { login });
@@ -82,6 +87,35 @@ describe('LoginPage', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     },
   );
+
+  it('tells the user that the password was changed', () => {
+    markPasswordChanged();
+    renderAt('/login', routes);
+    expect(screen.getByRole('status')).toHaveTextContent('Lozinka je promenjena');
+  });
+
+  it('shows no password notice by default', () => {
+    renderAt('/login', routes);
+    expect(screen.queryByText(/Lozinka je promenjena/)).not.toBeInTheDocument();
+  });
+
+  it('forgets the password notice after a successful login', async () => {
+    markPasswordChanged();
+    const login = vi.fn().mockResolvedValue(undefined);
+    const router = renderAt('/login', routes, { login });
+    await fill('marko@example.com', 'novaLozinka9');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(wasPasswordChanged()).toBe(false);
+  });
+
+  it('keeps the password notice after a failed login', async () => {
+    markPasswordChanged();
+    const login = vi.fn().mockRejectedValue(new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong.'));
+    renderAt('/login', routes, { login });
+    await fill('marko@example.com', 'pogresna1');
+    await screen.findByRole('alert');
+    expect(wasPasswordChanged()).toBe(true);
+  });
 
   it('shows no form while the stored token is being checked', () => {
     renderAt('/login', routes, { isLoading: true });
