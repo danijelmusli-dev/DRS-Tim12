@@ -18,6 +18,7 @@ from app.config import Settings, load_settings
 from app.extensions import cors, db, jwt, migrate, socketio
 from app.infra.redis import init_redis
 from app.models import register_models
+from app.realtime import handlers  # noqa: F401  (registers the Socket.IO handlers)
 from app.realtime.events import SOCKETIO_CHANNEL
 
 MIGRATIONS_DIR: Final = Path(__file__).resolve().parent.parent / "migrations"

@@ -13,9 +13,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import current_app, has_app_context
 from flask_socketio import SocketIO
+from redis.exceptions import RedisError
 
 from app.extensions import socketio
-from app.infra.redis import SOCKET_TIMEOUT_S
+from app.infra.redis import SOCKET_TIMEOUT_S, get_redis
 from app.notifications.types import JsonDict
 from app.realtime.control import DISCONNECT_CONTROL_EVENT
 from app.realtime.events import ADMINS_ROOM, SERVER_EVENTS, SOCKETIO_CHANNEL, trail_room, user_room
@@ -88,6 +89,19 @@ def _send(room: str, event: str, payload: JsonDict) -> None:
 def _emit(room: str, event: str, payload: JsonDict) -> None:
     _validate(event, payload)
     _send(room, event, _with_occurred_at(payload))
+
+
+def is_queue_reachable() -> bool:
+    """Whether the Redis message queue answers right now. Needs the app (``create_app``).
+
+    ``emit_*`` never reports a failure, and each call can block for seconds while Redis is down. A caller that sends
+    many events checks this between them and stops early.
+    """
+    try:
+        get_redis().ping()
+    except RedisError:
+        return False
+    return True
 
 
 def emit_to_user(user_id: int, event: str, payload: JsonDict) -> None:

@@ -1,5 +1,6 @@
 """End to end: a real server process, real WebSocket clients, emits from other processes (T-1.8 acceptance)."""
 
+import json
 import os
 import socket
 import subprocess
@@ -8,6 +9,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -27,6 +29,8 @@ from app.realtime.trails import MAX_TRAIL_ID
 from app.trails.models import Massif, Trail
 from app.trails.types import Difficulty, Season, StartTimeOfDay, TrailType
 from app.users.models import User
+from app.users.schemas import NewUser
+from app.users.services import create_user
 from tests.realtime.realtime_jobs import emit_from_worker
 
 pytestmark = pytest.mark.integration
@@ -124,16 +128,16 @@ def server_log(tmp_path: Path) -> Path:
     return tmp_path / "server.log"
 
 
-@pytest.fixture
-def server(integration_app: Flask, trail_ids: list[int], server_log: Path) -> Iterator[str]:
+@contextmanager
+def _running_server(app: Flask, server_log: Path, *flags: str) -> Iterator[str]:
     port = _free_port()
     url = f"http://127.0.0.1:{port}"
     with server_log.open("w") as log:
         process = subprocess.Popen(  # noqa: S603 (our own test server)
-            [sys.executable, "-m", "tests.realtime.realtime_server", str(port)],
+            [sys.executable, "-m", "tests.realtime.realtime_server", str(port), *flags],
             cwd=ENGINE_DIR,
             # websocket-client always sends the server's own address as Origin, so that is the allowed one.
-            env=_process_env(integration_app, origin=url),
+            env=_process_env(app, origin=url),
             stdout=log,
             stderr=subprocess.STDOUT,
         )
@@ -152,6 +156,12 @@ def server(integration_app: Flask, trail_ids: list[int], server_log: Path) -> It
         finally:
             process.terminate()
             process.wait(TIMEOUT_S)
+
+
+@pytest.fixture
+def server(integration_app: Flask, trail_ids: list[int], server_log: Path) -> Iterator[str]:
+    with _running_server(integration_app, server_log) as url:
+        yield url
 
 
 class Listener:
@@ -337,3 +347,59 @@ def test_tokens_never_reach_the_server_log(connect: Connect, trail_ids: list[int
     client.call("trail.subscribe", trail_ids[0])
 
     assert "test:31337" not in server_log.read_text()
+
+
+LOGIN_EMAIL: Final = "realtime-login@example.com"
+LOGIN_PASSWORD: Final = "Secret123"
+
+
+@pytest.fixture
+def account_id(trail_ids: list[int]) -> Iterator[int]:
+    """A real account that can log in (``trail_ids`` made sure the ``users`` table exists)."""
+    new_user = NewUser(
+        first_name="Marko",
+        last_name="Marković",
+        email=LOGIN_EMAIL,
+        password=LOGIN_PASSWORD,
+        birth_date=date(1994, 5, 17),
+        gender="male",
+        country="Srbija",
+        street="Ulica",
+        street_number="1",
+    )
+    yield create_user(new_user).id
+    db.session.rollback()
+    db.session.execute(delete(User).where(User.email == LOGIN_EMAIL))
+    db.session.commit()
+
+
+def _post(url: str, body: dict[str, str] | None = None, token: str | None = None) -> Any:
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")  # noqa: S310 (localhost)
+    with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:  # noqa: S310
+        content = response.read()
+    return json.loads(content) if content else None
+
+
+def test_real_login_and_logout(integration_app: Flask, trail_ids: list[int], account_id: int, server_log: Path) -> None:
+    """No fake token check: log in, connect, get an event, log out, and the token no longer works (REQ-11)."""
+    with _running_server(integration_app, server_log, "--real-auth") as url:
+        login = _post(f"{url}/api/auth/login", {"email": LOGIN_EMAIL, "password": LOGIN_PASSWORD})
+        auth = {"token": login["data"]["access_token"]}
+        listener = Listener(url, auth)
+        try:
+            assert listener.call("trail.subscribe", trail_ids[0]) == {"ok": True}
+            emit_to_user(account_id, "notification.created", {"tag": "for-me"})
+            wait_until(lambda: listener.tags() == ["for-me"], "the event for the logged-in user")
+
+            _post(f"{url}/api/auth/logout", token=auth["token"])
+
+            assert listener.call("trail.subscribe", trail_ids[1])["error"]["code"] == "UNAUTHORIZED"
+            with pytest.raises(socketio.exceptions.ConnectionError):
+                Listener(url, auth)
+        finally:
+            listener.client.disconnect()
+    assert auth["token"] not in server_log.read_text()

@@ -195,7 +195,7 @@ seeds reference users); the six variables belong in `.env.example` (C4).
 |---|---|---|
 | C3 | `emit_to_admins("role_request.created", ...)` | after an author request is committed |
 | C3 | `emit_to_user(id, "role_request.reviewed", ...)`, `emit_to_admins(...)` | after approve / reject is committed |
-| C3 | `disconnect_user(user_id)` (if the team agrees, `websocket-events.md` §4) | after an account is deleted |
+| C3 | `disconnect_user(user_id)` (`websocket-events.md` §4) | after an account is deleted |
 | C2 | `invalidate_trail_caches()` | after an account is deleted (cascade bypasses C2's services, REQ-60) |
 | C4 | `get_redis()`, `get_queue()` | blacklist and lockout keys; email jobs |
 
@@ -529,7 +529,9 @@ def notify_followers(
 
 **Implemented (T-1.9).** Same transaction and announcing rules as `create_notification`. `LookupError` is also raised
 for a `log_id` that does not exist (also on a repeated call after the log was deleted). The unread counts of all
-recipients are read in one query; the events are sent one by one, so with an unreachable Redis the call takes a few seconds per recipient.
+recipients are read in one query and the events are sent one by one. When Redis is unreachable the remaining events are
+skipped (also for recipients who are online), so the call is delayed by seconds, not by seconds per recipient; the
+stored rows still show up in the list.
 
 #### Event keys
 

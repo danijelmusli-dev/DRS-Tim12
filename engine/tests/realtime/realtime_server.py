@@ -1,8 +1,9 @@
-"""Test-only web server: the real app and handlers, with C1's token check replaced (it is still a stub).
+"""Test-only web server: the real app and handlers, by default with C1's token check replaced by a simple fake.
 
-Run as a separate process by the integration tests: ``python -m tests.realtime.realtime_server <port>``.
-Tokens look like ``test:<user id>:<role>``. A token is rejected while ``revoked:<token>`` exists in Redis;
-``unavailable`` makes the check raise ``ServiceUnavailable``.
+Run as a separate process by the integration tests: ``python -m tests.realtime.realtime_server <port>``. With
+``--real-auth`` after the port the real ``verify_socket_token`` stays. Otherwise tokens look like
+``test:<user id>:<role>``: a token is rejected while ``revoked:<token>`` exists in Redis, and ``unavailable`` makes the
+check raise ``ServiceUnavailable``.
 """
 
 from gevent import monkey
@@ -19,6 +20,8 @@ from app.infra.redis import get_redis  # noqa: E402
 from app.realtime import handlers  # noqa: E402
 from app.realtime.emit import disconnect_user  # noqa: E402
 
+REAL_AUTH_FLAG = "--real-auth"
+
 
 def fake_verify_socket_token(token: str | None) -> AuthenticatedUser | None:
     if token == "unavailable":
@@ -29,8 +32,9 @@ def fake_verify_socket_token(token: str | None) -> AuthenticatedUser | None:
     return AuthenticatedUser(id=int(parts[1]), role=parts[2])  # type: ignore[arg-type]
 
 
-def main(port: int) -> None:
-    handlers.verify_socket_token = fake_verify_socket_token  # type: ignore[attr-defined]
+def main(port: int, *, real_auth: bool) -> None:
+    if not real_auth:
+        handlers.verify_socket_token = fake_verify_socket_token  # type: ignore[attr-defined]
     app = create_app()
 
     @app.post("/test/disconnect/<int:user_id>")
@@ -42,4 +46,4 @@ def main(port: int) -> None:
 
 
 if __name__ == "__main__":
-    main(int(sys.argv[1]))
+    main(int(sys.argv[1]), real_auth=REAL_AUTH_FLAG in sys.argv[2:])

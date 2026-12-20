@@ -20,7 +20,7 @@ from app.notifications import repository
 from app.notifications.models import Notification
 from app.notifications.schemas import serialize_notification
 from app.notifications.types import JsonDict, NotificationType
-from app.realtime.emit import emit_to_user
+from app.realtime.emit import emit_to_user, is_queue_reachable
 from app.realtime.events import NotificationCreatedPayload, ServerEvent
 from app.realtime.validation import (
     ensure_json_object,
@@ -118,7 +118,12 @@ def _commit[T](write: Callable[[], T]) -> T:
 
 
 def _announce(rows: Sequence[Row[Any]]) -> None:
-    """Send ``notification.created`` for committed rows. A failure is logged: the rows are stored either way."""
+    """Send ``notification.created`` for committed rows. A failure is logged: the rows are stored either way.
+
+    Each send can block for seconds while Redis is down, so the rest are skipped once the queue stops answering. In the
+    web process this also skips recipients connected to this very server, whom python-socketio could still reach: one
+    request must not block for seconds per follower, and they see the stored notification on the next fetch.
+    """
     if not rows:
         return
     try:
@@ -128,7 +133,10 @@ def _announce(rows: Sequence[Row[Any]]) -> None:
         db.session.rollback()
         logger.error("Could not announce %d notifications: %s", len(rows), type(error).__name__)  # noqa: TRY400
         return
-    for row in rows:
+    for position, row in enumerate(rows):
+        if position > 0 and not is_queue_reachable():
+            logger.error("Redis is unreachable: %d notifications are stored but not announced", len(rows) - position)
+            return
         notification = serialize_notification(row)
         event: NotificationCreatedPayload = {
             "notification": notification,
