@@ -214,6 +214,124 @@ in the skeleton). `useAuth`, `ProtectedRoute` and `RoleRoute` are NOT in the ske
 "not implemented".
 
 
+## C2 Kiki
+
+Package paths are under `engine/app/`. Same rules as the other sections: synchronous functions, plain data in and out
+(no ORM objects). They need the Flask app context.
+
+### Shared types
+
+```python
+# engine/app/trails/types.py
+class Difficulty(StrEnum):
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+
+
+# engine/app/social/types.py
+@dataclass(frozen=True, slots=True)
+class TopAuthor:
+    author_id: int
+    first_name: str
+    last_name: str
+    avg_rating: float        # average of all ratings over all of the author's trails, 2 decimals
+    rating_count: int        # always >= 1
+
+
+@dataclass(frozen=True, slots=True)
+class TrailSummary:
+    id: int
+    name: str
+    difficulty: Difficulty
+    avg_rating: float | None  # None when the trail has no ratings
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorStats:
+    trail_count: int
+    avg_rating: float | None  # None when the author has no ratings (decision O2)
+    rating_count: int
+    trails: list[TrailSummary]
+```
+
+### `get_top_authors` — `engine/app/social/services.py`
+
+```python
+def get_top_authors(limit: int) -> list[TopAuthor]:
+    """Return the best rated authors (REQ-56, REQ-58).
+
+    Args:
+        limit: how many authors, 1 – 50.
+
+    Returns:
+        At most ``limit`` authors ordered by average rating, then number of ratings (both descending), then author id
+        (decision O2). Authors without ratings are left out; empty list when nobody was rated. Cached in
+        ``cache:authors:top``.
+
+    Raises:
+        ValueError: ``limit`` out of range.
+        sqlalchemy.exc.OperationalError: database unavailable. A Redis error is logged and the database is used.
+
+    Idempotency: read-only (read-through cache).
+    """
+```
+
+**Stub:** checks `limit`, returns `[]` and logs at DEBUG.
+
+### `get_author_stats` — `engine/app/social/services.py`
+
+```python
+def get_author_stats(author_id: int) -> AuthorStats | None:
+    """Statistics for the author profile page (REQ-54).
+
+    Returns:
+        ``None`` when the user does not exist or does not have the role ``author``. ``trails`` holds all trails of the
+        author, newest first (not paginated). Not cached.
+
+    Raises:
+        sqlalchemy.exc.OperationalError: database unavailable.
+
+    Idempotency: read-only.
+    """
+```
+
+**Stub:** returns `None` and logs at DEBUG.
+
+### `invalidate_trail_caches` — `engine/app/social/services.py`
+
+```python
+def invalidate_trail_caches() -> None:
+    """Delete ``cache:trails:popular`` and ``cache:authors:top`` (REQ-60).
+
+    C2 calls it after every change of a trail, rating or favorite. C1 calls it after deleting a user (REQ-16), because
+    the database cascade removes trails, ratings and favorites without passing through C2's services (decision W5).
+
+    Raises:
+        Nothing. A Redis error is logged; the entries then expire by TTL.
+
+    Idempotency: yes (deleting a missing key is a no-op).
+    """
+```
+
+**Stub:** logs `INFO social stub: invalidate trail caches` and returns.
+
+### Answers to "Functions C3 expects" (C2 rows)
+
+`get_top_authors` and `get_author_stats` are **confirmed** with the signatures above. `get_author_stats` does not
+paginate. The trail and massif columns C3 listed are **confirmed** (`db-schema.md`).
+
+### Functions C2 expects from other members (expected, owner confirms)
+
+| Owner | Function | Assumed signature | C2 uses it for |
+|---|---|---|---|
+| C1 | `@login_required`, `@role_required(role)`, `get_current_user` | as in the C3 table | Every C2 endpoint |
+| C1 | `upload_image`, `delete_image` | as in the C3 table | Trail image, comment image, log images of a deleted trail |
+| C1 | `enqueue_comment_email` | `def enqueue_comment_email(comment_id: int) -> None` | Email to the trail author (REQ-53) |
+| C1 | user columns (read-only) | `users.id`, `users.first_name`, `users.last_name`, `users.role` | Trail author, comments, top authors |
+| C3 | `get_trail_log_image_urls` | `def get_trail_log_image_urls(trail_id: int) -> list[str]`, read-only, empty list when none | Read before a trail is deleted; C2 removes the images after the commit |
+| C4 | `invalidate_weather_cache`, `get_redis` | section C4 (confirmed) | Coordinate change (REQ-62), caches |
+
 ## C3 Nikola
 
 Package paths are under `engine/app/`. All functions are synchronous, are safe to call from the web process, the RQ
