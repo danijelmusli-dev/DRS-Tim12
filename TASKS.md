@@ -209,7 +209,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** konekcija bez tokena ili sa blacklisted tokenom odbijena; `emit_to_user` iz RQ worker procesa stiže klijentu (integracioni test sa dva procesa); planinar ne ulazi u sobu `admins`.
 
 ### T-1.9 · Obaveštenja
-- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-1.9-notifications` · **Status:** todo
+- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-1.9-notifications` · **Status:** review
 - **REQ:** REQ-34, REQ-48
 - **Opis:** model sa `event_key` i `UNIQUE(user_id, event_key)`, `create_notification`, pravi `notify_followers` (upis u bazu za sve pratioce + emit), endpointi lista / pročitano / sve pročitano, zvonce na klijentu.
 - **Zavisnosti:** blokiran od T-1.8; blokira T-2.11, T-3.7.
