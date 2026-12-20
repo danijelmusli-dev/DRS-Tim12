@@ -1,6 +1,7 @@
 """Marshmallow schemas of the users module: registration input and the public user object (api/auth.md)."""
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Final
 
@@ -17,6 +18,7 @@ PASSWORD_MIN_LENGTH: Final = 8
 PASSWORD_MAX_LENGTH: Final = 128
 EARLIEST_BIRTH_DATE: Final = date(1900, 1, 1)
 TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
+BIRTH_DATE_PATTERN: Final = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat also takes 19940517
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +28,7 @@ class NewUser:
     first_name: str
     last_name: str
     email: str
-    password: str
+    password: str = field(repr=False)  # never in a log line or an assertion diff
     birth_date: date
     gender: str
     country: str
@@ -55,6 +57,15 @@ def _validate_birth_date(birth_date: date) -> None:
         raise ValidationError("Must not be in the future.")
 
 
+def _iso_date(value: Any) -> date:
+    if not isinstance(value, str) or BIRTH_DATE_PATTERN.fullmatch(value) is None:
+        raise ValidationError("Not a valid date. Use YYYY-MM-DD.")
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValidationError("Not a valid date. Use YYYY-MM-DD.") from None
+
+
 class RegistrationSchema(Schema):
     """Body of ``POST /api/auth/register``. Unknown fields (including ``role``) are rejected."""
 
@@ -65,7 +76,7 @@ class RegistrationSchema(Schema):
     last_name = TrimmedString(required=True, validate=_text(NAME_MAX_LENGTH))
     email = EmailField(required=True)
     password = fields.String(required=True, validate=_validate_password)
-    birth_date = fields.Date(required=True, format="iso", validate=_validate_birth_date)
+    birth_date = fields.Function(deserialize=_iso_date, required=True, validate=_validate_birth_date)
     gender = fields.String(required=True, validate=validate.OneOf(GENDERS))
     country = TrimmedString(required=True, validate=_text(COUNTRY_MAX_LENGTH))
     street = TrimmedString(required=True, validate=_text(STREET_MAX_LENGTH))

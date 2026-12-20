@@ -1,10 +1,12 @@
 """Users services and seed (T-1.1)."""
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
 from flask import Flask
 
+from app.auth.passwords import verify_password
 from app.common.errors import Conflict
 from app.extensions import db
 from app.users.models import User
@@ -72,7 +74,7 @@ def test_seed_creates_one_account_per_role(users_db: Flask) -> None:
     admin = get_user_by_email("admin@example.com")
     assert admin is not None
     assert admin.password_hash.startswith("$argon2id$")
-    assert "AdminPass123" not in admin.password_hash
+    assert verify_password(admin.password_hash, "AdminPass123")
 
 
 @pytest.mark.integration
@@ -97,3 +99,51 @@ def test_seed_reports_every_missing_variable_and_creates_nothing() -> None:
 def test_seed_treats_blank_variables_as_missing() -> None:
     with pytest.raises(SeedConfigError, match="SEED_AUTHOR_PASSWORD"):
         seed({**SEED_ENV, "SEED_AUTHOR_PASSWORD": "   "})
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [("SEED_ADMIN_EMAIL", "not-an-email"), ("SEED_ADMIN_PASSWORD", "weak")],
+)
+def test_seed_validates_like_registration_and_names_the_variable_not_the_value(variable: str, value: str) -> None:
+    with pytest.raises(SeedConfigError) as caught:
+        seed({**SEED_ENV, variable: value})
+    assert variable in str(caught.value)
+    assert value not in str(caught.value)
+
+
+def test_seed_rejects_one_email_for_two_roles() -> None:
+    with pytest.raises(SeedConfigError, match="different"):
+        seed({**SEED_ENV, "SEED_AUTHOR_EMAIL": "ADMIN@example.com"})
+
+
+@pytest.mark.integration
+def test_seed_refuses_when_an_email_belongs_to_another_role_and_creates_nothing(users_db: Flask) -> None:
+    create_user(replace(NEW_USER, email="admin@example.com"))  # registered as a hiker first
+    with pytest.raises(SeedConfigError, match="admin seed email already belongs to a hiker"):
+        seed(SEED_ENV)
+    assert count_users() == 1
+
+
+@pytest.mark.integration
+def test_seed_survives_a_parallel_run_creating_an_account_first(
+    users_db: Flask, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_create_user = create_user
+
+    def racing_create_user(new_user: NewUser, role: str) -> User:
+        real_create_user(new_user, role)  # type: ignore[arg-type]  # the "other run" wins
+        return real_create_user(new_user, role)  # type: ignore[arg-type]  # then ours collides
+
+    monkeypatch.setattr("app.users.seed.create_user", racing_create_user)
+    seed(SEED_ENV)
+    assert count_users() == len(SEED_ACCOUNTS)
+
+
+@pytest.mark.integration
+def test_create_user_reraises_other_integrity_errors(users_db: Flask) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    with pytest.raises(IntegrityError):
+        create_user(NEW_USER, "superuser")  # type: ignore[arg-type]  # violates ck_users_role
+    assert count_users() == 0

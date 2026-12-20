@@ -70,7 +70,19 @@ def test_text_length_limit(field: str, limit: int) -> None:
 
 
 @pytest.mark.parametrize("field", ["first_name", "last_name", "country", "street", "street_number"])
-@pytest.mark.parametrize("bad", ["Mar\nko", "Mar\x00ko", "Mar\tko", "Mar\x7fko"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Mar\nko",
+        "Mar\x00ko",
+        "Mar\tko",
+        "Mar\x7fko",
+        "Mar\ud800ko",  # lone surrogate: cannot be encoded as UTF-8
+        "\u200b",  # zero-width space only: looks empty
+        "Mar\u202eko",  # right-to-left override
+        "Mar\u2028ko",  # line separator
+    ],
+)
 def test_control_characters_are_rejected(field: str, bad: str) -> None:
     assert failed_fields(**{field: bad}) == {field}
 
@@ -88,6 +100,14 @@ def test_control_characters_are_rejected(field: str, bad: str) -> None:
         "marko@-example.com",
         "marko@example..com",
         "mařko@example.com",
+        "\u212a@example.com",  # Kelvin sign: lower() would turn it into the ASCII "k"
+        "marko@exampl\u212a.com",
+        "a..b@example.com",
+        ".a@example.com",
+        "a.@example.com",
+        "a@b.1",
+        "a@example.c",
+        "a@example.c0m",
         "marko@exämple.com",
         "a" * 65 + "@example.com",
         "a@" + "b" * 250 + ".com",
@@ -114,7 +134,7 @@ def test_email_surrounding_whitespace_is_trimmed() -> None:
 
 @pytest.mark.parametrize(
     "password",
-    ["Short1a", "onlyletters", "12345678", "a" * 129 + "1", "Secret\n123"],
+    ["Short1a", "onlyletters", "12345678", "a" * 129 + "1", "Secret\n123", "Secret\ud800123", "Secret\u200b123"],
 )
 def test_bad_passwords_are_rejected(password: str) -> None:
     assert failed_fields(password=password) == {"password"}
@@ -125,7 +145,10 @@ def test_password_length_limits() -> None:
     assert load(password="a1" + "x" * 126)
 
 
-@pytest.mark.parametrize("value", ["1994-5-17", "17.05.1994", "not a date", "", "1899-12-31", "0001-01-01"])
+@pytest.mark.parametrize(
+    "value",
+    ["1994-5-17", "17.05.1994", "not a date", "", "1899-12-31", "0001-01-01", "19940517", "1994-W20-2", "1994-02-30"],
+)
 def test_bad_birth_dates_are_rejected(value: str) -> None:
     assert failed_fields(birth_date=value) == {"birth_date"}
 
@@ -156,3 +179,7 @@ def test_unknown_fields_are_rejected(field: str) -> None:
 @pytest.mark.parametrize("value", [123, None, ["a"], {"a": 1}, True])
 def test_non_string_values_are_rejected(field: str, value: Any) -> None:
     assert failed_fields(**{field: value}) == {field}
+
+
+def test_new_user_repr_hides_the_password() -> None:
+    assert "Secret123" not in repr(load())

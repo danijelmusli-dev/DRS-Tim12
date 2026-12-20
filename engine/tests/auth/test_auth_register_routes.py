@@ -1,5 +1,7 @@
 """POST /api/auth/register (REQ-12, REQ-13, REQ-69, REQ-70)."""
 
+import json
+import logging
 from typing import Any
 from unittest.mock import patch
 
@@ -55,9 +57,29 @@ def test_body_that_is_not_a_json_object_is_400(client: FlaskClient, body: bytes)
     assert response.get_json()["error"]["code"] == "BAD_REQUEST"
 
 
-def test_wrong_content_type_with_valid_json_still_works_as_json(client: FlaskClient) -> None:
-    response = client.post(URL, data=b"[]", content_type="text/plain")
+def test_json_body_is_read_whatever_the_content_type_says(client: FlaskClient) -> None:
+    response = client.post(URL, data=b'{"email": "nope"}', content_type="text/plain")
+    assert response.status_code == 422
+    assert "email" in response.get_json()["error"]["details"]
+
+
+def test_deeply_nested_json_is_400_not_500(client: FlaskClient) -> None:
+    response = client.post(URL, data=b"[" * 200_000, content_type="application/json")
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize("field", ["first_name", "street", "password"])
+def test_lone_surrogate_is_422_not_500(client: FlaskClient, field: str) -> None:
+    response = client.post(URL, data=json.dumps({**BODY, field: "ab1\ud800cd1"}), content_type="application/json")
+    assert response.status_code == 422
+    assert set(response.get_json()["error"]["details"]) == {field}
+
+
+def test_logs_never_contain_the_password_or_the_email(client: FlaskClient, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG):
+        client.post(URL, json={**BODY, "gender": "x"})
+    assert "Secret123" not in caplog.text
+    assert "marko@example.com" not in caplog.text
 
 
 def test_password_is_not_echoed_in_validation_errors(client: FlaskClient) -> None:
@@ -100,6 +122,17 @@ def test_same_email_again_is_409(users_db: Flask, integration_client: FlaskClien
     assert response.get_json()["error"]["code"] == "CONFLICT"
     count = db.session.execute(text("SELECT count(*) FROM users")).scalar_one()
     assert count == 1
+
+
+@pytest.mark.integration
+def test_conflict_is_not_logged_with_the_email(
+    users_db: Flask, integration_client: FlaskClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    integration_client.post(URL, json=BODY)
+    with caplog.at_level(logging.DEBUG):
+        integration_client.post(URL, json=BODY)
+    assert "marko@example.com" not in caplog.text
+    assert "Secret123" not in caplog.text
 
 
 @pytest.mark.integration

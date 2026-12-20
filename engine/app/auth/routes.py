@@ -17,7 +17,10 @@ bp = Blueprint("auth", __name__, url_prefix="/api")
 
 def json_object() -> dict[str, Any]:
     """The JSON body as an object. ``force`` ignores the Content-Type, so a wrong header still gets a 400, not a 415."""
-    body = request.get_json(force=True, silent=True)
+    try:
+        body = request.get_json(force=True, silent=True)
+    except RecursionError:  # deeply nested arrays or objects inside the size limit
+        body = None
     if not isinstance(body, dict):
         raise BadRequest("The request body must be a JSON object.")
     return body
