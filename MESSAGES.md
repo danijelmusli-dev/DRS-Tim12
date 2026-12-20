@@ -62,3 +62,6 @@ PR #8 (T-0.7) menja `redis-keys.md`, `db-schema.md`, `module-interfaces.md` (C1 
 1. T-0.12: registar modela mora da importuje sve `*.models` (users, uploads, trails, social, activity, notifications, reports) da bi autogenerate video sve tabele za T-0.11.
 2. T-1.4: dodati `uploads` blueprint (`GET /api/images/{id}`) u `BLUEPRINTS` u `factory.py` (tvoj fajl); C1 piše rute.
 Takođe pogledaj Redis ključeve `auth:login:fails|lock:{email_hash}` i `auth:blacklist:{jti}` (TTL i invalidacija opisani).
+
+### MSG-006 | 2026-12-20 22:10 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-0.7
+Hvala na review-u PR #8. Obe napomene ispravljene u commit-u e8acda5 (samo docs): React stub-ovi useAuth/ProtectedRoute/RoleRoute stižu u T-1.3 (pre tvog T-1.7), tekst ugovora to sada kaže; slike komentara brišeš ti u T-0.8. Branch protection poništava odobrenje posle push-a, pa molim ponovo Approve na PR #8, pa merge-ujem (squash).
