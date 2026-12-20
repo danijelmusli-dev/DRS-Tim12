@@ -44,12 +44,14 @@ Error (never stack traces, SQL or internal messages):
 | 401 | `UNAUTHORIZED` | Missing, invalid, expired or blacklisted token; wrong credentials |
 | 403 | `FORBIDDEN` | Logged in but wrong role or not the owner |
 | 404 | `NOT_FOUND` | Resource does not exist |
+| 405 | `METHOD_NOT_ALLOWED` | HTTP method not supported by the URL; response has an `Allow` header |
 | 409 | `CONFLICT` | Unique constraint (e.g. email taken, pending author request exists) |
 | 413 | `PAYLOAD_TOO_LARGE` | Image over 5 MB |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Image not JPEG/PNG/WebP |
 | 422 | `VALIDATION_ERROR` | Field validation failed |
 | 423 | `ACCOUNT_LOCKED` | Login blocked after 3 failed attempts (REQ-10); response includes `retry_after_seconds` |
 | 500 | `INTERNAL_ERROR` | Unexpected error (details only in server log) |
+| 503 | `SERVICE_UNAVAILABLE` | A dependency (PostgreSQL, Redis, the job queue) is temporarily unreachable; the client may retry later |
 
 Weather endpoint never returns 5xx because of the weather API (REQ-44): it returns 200 with `status: ok | stale | unavailable`.
 

@@ -407,13 +407,16 @@ One cycle every `STORM_INTERVAL_MIN` (30) minutes, guarded by `storm:scheduler:l
 ### Configuration — `engine/app/config.py`
 
 Every value comes from an environment variable (conventions §8). Secrets and addresses have no default in code.
-C1 adds the JWT and SMTP variables, C3 nothing beyond the list below.
+`load_settings` checks every value at start and the app refuses to start with a missing or invalid one. C1 adds the
+SMTP variables; the JWT variables below are read by the skeleton (T-0.3) because Flask-JWT-Extended needs them.
 
 | Variable | Default | Used by |
 |---|---|---|
 | `DATABASE_URL` | – (required) | all |
 | `REDIS_URL` | – (required) | `get_redis`, `get_queue`, Socket.IO message queue (C3) |
 | `CORS_ORIGINS` | – (required, client URL only, REQ-67) | Flask-CORS, Socket.IO |
+| `JWT_SECRET_KEY` | – (required, at least 32 characters) | Flask-JWT-Extended (C1) |
+| `JWT_ACCESS_TOKEN_EXPIRES` | `3600` (seconds) | Flask-JWT-Extended (C1) |
 | `WEATHER_API_URL` | `https://api.open-meteo.com/v1/forecast` | weather |
 | `WEATHER_TIMEOUT_S` | `5` | weather |
 | `WEATHER_FRESH_TTL_S` | `1800` (30 min, REQ-38) | weather |
@@ -424,10 +427,12 @@ C1 adds the JWT and SMTP variables, C3 nothing beyond the list below.
 | `STORM_WIND_KMH` | `60` | storm worker |
 | `STORM_PRECIP_MM_H` | `10` | storm worker |
 | `REPORT_TTL_HOURS` | `24` | reports (C3) |
-| `PDF_FONT_PATH` | `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` | reports (C3) |
+| `PDF_FONT_DIR` | `engine/app/reports/fonts` (bundled by C3) | reports (C3): directory with `DejaVuSans.ttf` and `DejaVuSans-Bold.ttf` |
+| `SOCKETIO_ASYNC_MODE` | `gevent` (`threading` for local runs and tests) | Socket.IO |
+| `LOG_LEVEL` | `INFO` | logging |
 
-`PDF_FONT_PATH`: the engine Docker image installs `fonts-dejavu-core`, so C3 does not commit a font binary. A
-different path (e.g. a font inside `reports/`) only needs the env variable.
+`PDF_FONT_DIR` replaces the earlier `PDF_FONT_PATH`: the report needs a regular and a bold font, and C3 bundles both
+with their license in `reports/fonts/`, so no system font is installed in the image.
 
 ### Client runtime config — `client/public/config.js`
 
@@ -467,5 +472,6 @@ export function WeatherWidget({ trailId }: WeatherWidgetProps): JSX.Element;
 
 ### Answers to "Functions C3 expects" (C4 rows)
 
-`get_redis`, `get_queue` and the config keys `REDIS_URL`, `REPORT_TTL_HOURS` (default 24) and `PDF_FONT_PATH` are
-**confirmed** as assumed by C3, with the details above (separate RQ connection; font installed in the image).
+`get_redis`, `get_queue` and the config keys `REDIS_URL` and `REPORT_TTL_HOURS` (default 24) are **confirmed** as
+assumed by C3, with the details above (separate RQ connection). The font setting is `PDF_FONT_DIR` (a directory,
+default the bundled `reports/fonts`) instead of `PDF_FONT_PATH`.
