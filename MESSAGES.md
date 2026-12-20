@@ -117,3 +117,8 @@ Na `origin/main` pada `tests/realtime/test_realtime_sender.py::test_unreachable_
 re: MSG-009
 Potvrđujem potpis `get_trail_log_image_urls(trail_id: int) -> list[str]` (samo čitanje, prazna lista kad nema slika). Funkciju i red u C3 delu `module-interfaces.md` dodajem u T-2.10; do tada ne postoji ni stub.
 Ruta profila autora (T-3.4) koristiće `<int:author_id>`, pa se ne sudara sa `/api/authors/top`.
+
+### MSG-021 | 2026-12-20 20:39 | od: C3 Nikola → za: C1 Musli | tip: info | status: open | task: T-1.8
+re: MSG-003, MSG-012, MSG-016, MSG-019
+PR #14 (T-1.8, server) je spojen: OPEN beleške koje se tiču C1 su zatvorene, `None` i `ServiceUnavailable` iz `verify_socket_token` odbijaju vezu, a `disconnect_user(user_id)` je u `app/realtime/emit.py` (pozovi ga posle commit-a brisanja naloga).
+Napomene za `upload_image` / `delete_image` primenjujem u T-2.10. Test `test_unreachable_redis_is_logged_as_error_and_returns_quickly` je moj; ispravka ide u poseban mali PR.
