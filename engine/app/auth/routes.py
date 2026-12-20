@@ -7,10 +7,13 @@ from typing import Any
 
 from flask import Blueprint, Response, request
 
-from app.common.errors import BadRequest
-from app.common.responses import created
+from app.auth import services
+from app.auth.decorators import get_current_user, login_required
+from app.auth.schemas import LoginSchema
+from app.common.errors import BadRequest, Unauthorized
+from app.common.responses import created, no_content, success
 from app.users.schemas import RegistrationSchema, UserSchema
-from app.users.services import create_user
+from app.users.services import create_user, get_user
 
 bp = Blueprint("auth", __name__, url_prefix="/api")
 
@@ -31,3 +34,35 @@ def register() -> tuple[Response, int]:
     """Create a hiker account (REQ-12, REQ-13). The user logs in afterwards; no token is returned."""
     new_user = RegistrationSchema().load(json_object())
     return created({"user": UserSchema().dump(create_user(new_user))})
+
+
+@bp.post("/auth/login")
+def login() -> tuple[Response, int]:
+    """Log in with email and password (REQ-08, REQ-09, REQ-10)."""
+    credentials = LoginSchema().load(json_object())
+    result = services.login(credentials["email"], credentials["password"])
+    return success(
+        {
+            "access_token": result.access_token,
+            "token_type": "Bearer",
+            "expires_in": result.expires_in,
+            "user": UserSchema().dump(result.user),
+        }
+    )
+
+
+@bp.post("/auth/logout")
+def logout() -> tuple[str, int]:
+    """Revoke the token of this request (REQ-11)."""
+    services.logout(services.authenticate_token())
+    return no_content()
+
+
+@bp.get("/auth/me")
+@login_required
+def me() -> tuple[Response, int]:
+    """The logged-in user."""
+    user = get_user(get_current_user().id)
+    if user is None:  # deleted between the token check and this query
+        raise Unauthorized
+    return success({"user": UserSchema().dump(user)})

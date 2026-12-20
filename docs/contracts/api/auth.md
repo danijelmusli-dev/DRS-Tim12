@@ -103,6 +103,11 @@ Known accepted risks: anyone who knows an email can lock that account for 15 min
 | 423 | `ACCOUNT_LOCKED` | Blocked; body has `error.retry_after_seconds` |
 | 503 | `SERVICE_UNAVAILABLE` | Redis unreachable (login fails closed: the lockout cannot be checked) |
 
+The third failed attempt already answers `423` (the lock was just set). Attempts that were counted beyond the limit
+before the lock existed (parallel requests) are refused with `423` even when the password is correct. `password` is
+only checked for presence and a maximum of 128 characters at login; the strength rules apply at registration. After a
+successful login the stored hash is replaced when it uses weaker argon2 parameters than the current ones.
+
 ```json
 { "error": { "code": "ACCOUNT_LOCKED", "message": "Too many failed attempts. Try again later.", "retry_after_seconds": 842 } }
 ```

@@ -56,6 +56,12 @@ def get_user_by_email(email: str) -> User | None:
     return user
 
 
+def get_user(user_id: int) -> User | None:
+    """The user with this id, or ``None``."""
+    user: User | None = db.session.get(User, user_id)
+    return user
+
+
 def _violated_constraint(error: IntegrityError) -> str | None:
     diagnostics = getattr(error.orig, "diag", None)
     name = getattr(diagnostics, "constraint_name", None)
