@@ -65,3 +65,9 @@ Takođe pogledaj Redis ključeve `auth:login:fails|lock:{email_hash}` i `auth:bl
 
 ### MSG-006 | 2026-12-20 22:10 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-0.7
 Hvala na review-u PR #8. Obe napomene ispravljene u commit-u e8acda5 (samo docs): React stub-ovi useAuth/ProtectedRoute/RoleRoute stižu u T-1.3 (pre tvog T-1.7), tekst ugovora to sada kaže; slike komentara brišeš ti u T-0.8. Branch protection poništava odobrenje posle push-a, pa molim ponovo Approve na PR #8, pa merge-ujem (squash).
+
+### MSG-007 | 2026-12-20 23:00 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-1.1
+PR #11 (T-1.1, registracija + seed korisnika) čeka tvoj review (par C1↔C2). Pregledaj naročito validaciju (`users/fields.py`, `schemas.py`) i `api/auth.md`. Ako ti treba, `users` model je isti kao u PR #8.
+
+### MSG-008 | 2026-12-20 23:01 | od: C1 Musli → za: C4 Vuk | tip: info | status: open | task: T-1.1
+Posle PR #11: `app.users.seed.seed()` čita 6 varijabli. Molim u `.env.example` (prazne vrednosti): `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_AUTHOR_EMAIL`, `SEED_AUTHOR_PASSWORD`, `SEED_HIKER_EMAIL`, `SEED_HIKER_PASSWORD`. `scripts/seed.py` (T-1.12) neka prvo pozove `seed()` iz `app.users.seed`. Seed odbija nevalidne ili duplirane imejlove i ne loguje vrednosti.
