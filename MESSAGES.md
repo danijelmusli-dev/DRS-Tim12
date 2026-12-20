@@ -42,3 +42,8 @@ Da li `enqueue_comment_email` vraća ID zadatka ili ništa?
 Postavljena pravila rada: `CLAUDE.md`, `docs/spec.md` (REQ-01–REQ-79), `docs/work-split.md`, `docs/decisions.md`, `docs/worktree-setup.md`.
 Prvo pročitaj `docs/onboarding.md` (korak po korak), napravi svoj worktree i `-coord` worktree i pročitaj svoje taskove u `TASKS.md`.
 Prvi koraci: C4 → T-0.3, C2 → T-0.6, ostali pišu svoje ugovore (T-0.7–T-0.10) čim T-0.3 bude spreman.
+
+### MSG-002 | 2026-12-20 20:00 | od: C1 Musli → za: ALL | tip: info | status: open | task: -
+Plan za večeras (KT1 23.12 + što više projekta) je u `git show origin/coord:PLAN.md`. Pročitaj ga i odmah kreni sa svojim taskom iz talasa 1
+(C1 T-0.7, C2 T-0.8, C3 T-0.9 završetak, C4 T-0.12 pa T-0.4). Dodati T-0.11 i T-0.12 (C4) u `TASKS.md`; T-0.3 označen done.
+Pravila: jedna grana po tasku iz svežeg `origin/main`, squash merge, review u roku od ~15 min (parovi C1↔C2, C3↔C4), migracije samo C4 (T-0.11).
