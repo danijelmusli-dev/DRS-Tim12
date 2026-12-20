@@ -478,7 +478,11 @@ def create_notification(
     """
 ```
 
-**Stub:** logs `INFO notifications stub: create type=<type> user=<id> key=<event_key>` and returns `None`.
+**Implemented (T-1.9).** Needs only an app context, so it works in a request, an RQ job and the storm worker. It
+commits the current session: call it after your own changes are committed. On a database error the session is rolled
+back and stays usable. The event carries the recipient's `unread_count`, and `occurred_at` equals the notification's
+`created_at`. Announcing is best effort: if it fails after the commit, the error is logged and the call still succeeds,
+and a repeated call does not send the event again.
 
 ### `notify_followers` — `engine/app/notifications/services.py`
 
@@ -512,7 +516,7 @@ def notify_followers(
 
     Raises:
         ValueError: invalid arguments (as in ``create_notification``).
-        LookupError: the trail does not exist.
+        LookupError: the trail (or ``log_id`` when given) does not exist.
         sqlalchemy.exc.OperationalError: database unavailable.
 
     Idempotency: yes. All rows are written in one ``INSERT ... SELECT ... ON CONFLICT (user_id, event_key) DO NOTHING
@@ -521,7 +525,9 @@ def notify_followers(
     """
 ```
 
-**Stub:** logs `INFO notifications stub: notify followers trail=<id> type=<type> key=<event_key>` and returns `0`.
+**Implemented (T-1.9).** Same transaction and announcing rules as `create_notification`. `LookupError` is also raised
+for a `log_id` that does not exist (also on a repeated call after the log was deleted). The unread counts of all
+recipients are read in one query; the events are sent one by one, so with an unreachable Redis the call takes a few seconds per recipient.
 
 #### Event keys
 
