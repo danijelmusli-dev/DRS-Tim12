@@ -171,7 +171,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** Vitest: forma ne šalje zahtev sa neispravnim emailom; `ProtectedRoute` preusmerava neprijavljenog; poruka za 423 prikazuje vreme blokade; klik na „Odjava“ zove `POST /api/auth/logout`, briše token i vodi na prijavu.
 
 ### T-1.4 · Servis za čuvanje slika (u bazi)
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.4-image-storage` · **Status:** review
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-1.4-image-storage` · **Status:** done
 - **REQ:** REQ-21, REQ-23, REQ-28, REQ-52 (slike), REQ-65 (odluka O3)
 - **Opis:** interfejs `ImageStorage` + implementacija u PostgreSQL-u; `upload_image(file) -> url`; endpoint za čitanje slike; provera tipa po sadržaju (JPEG/PNG/WebP) i veličine (≤ 5 MB).
 - **Zavisnosti:** blokiran od T-0.7; blokira T-2.1, T-1.5 (slika staze), T-2.6, T-2.10.
