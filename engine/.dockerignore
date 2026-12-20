@@ -1,0 +1,13 @@
+# Only what the image needs (Dockerfile COPY lines); keeps local secrets and caches out of the build context.
+.env
+.env.*
+.venv/
+venv/
+tests/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/

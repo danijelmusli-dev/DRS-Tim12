@@ -1,0 +1,112 @@
+# DRS-Tim12: every component in Docker (REQ-78). Owner: C4.
+#   cp .env.example .env   (fill in the empty values)
+#   docker compose up --build
+# Client: http://localhost:${CLIENT_PORT}   Engine API: http://localhost:${ENGINE_PORT}/api/health
+# PostgreSQL and Redis have no published ports: only the Engine's containers reach them (REQ-06, spec Slika 1).
+
+name: drs
+
+# One image for the engine and both workers (decision K3). Only the engine service builds it; the workers reuse it.
+x-engine-image: &engine-image
+  image: drs-engine:local
+  env_file: .env
+  restart: unless-stopped
+
+x-engine-environment: &engine-environment
+  # Container addresses replace the localhost values a developer keeps in .env for local runs.
+  DATABASE_URL: postgresql://${POSTGRES_USER:?set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+  REDIS_URL: redis://redis:6379/0
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: on the first start the image runs a temporary server on the Unix socket only, which must not count.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Append-only file: queued email and PDF jobs survive a Redis restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  engine:
+    <<: *engine-image
+    build: ./engine
+    environment:
+      <<: *engine-environment
+      SOCKETIO_ASYNC_MODE: gevent
+    ports:
+      - "${ENGINE_PORT:-5000}:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "/app/docker/healthcheck.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *engine-image
+    pull_policy: never  # built by the engine service, never pulled from a registry
+    command: ["python", "-m", "workers.rq_worker"]
+    environment:
+      <<: *engine-environment
+      SOCKETIO_ASYNC_MODE: threading
+    depends_on:
+      engine:
+        condition: service_healthy
+
+  storm-worker:
+    <<: *engine-image
+    pull_policy: never  # built by the engine service, never pulled from a registry
+    command: ["python", "-m", "workers.storm_worker"]
+    environment:
+      <<: *engine-environment
+      SOCKETIO_ASYNC_MODE: threading
+    depends_on:
+      engine:
+        condition: service_healthy
+
+  client:
+    build: ./client
+    image: drs-client:local
+    restart: unless-stopped
+    environment:
+      CLIENT_API_URL: ${CLIENT_API_URL:-http://localhost:5000/api}
+      CLIENT_SOCKET_URL: ${CLIENT_SOCKET_URL:-http://localhost:5000}
+    ports:
+      - "${CLIENT_PORT:-8080}:80"
+    depends_on:
+      engine:
+        condition: service_started  # the page loads even while the engine is still starting or failing
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres-data:
+  redis-data:

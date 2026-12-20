@@ -69,14 +69,16 @@ def get_settings(app: Flask) -> Settings:
 
 
 LOG_FORMAT: Final = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+LOGGED_PACKAGES: Final = ("app", "workers")  # loggers that follow LOG_LEVEL
 
 
 def _configure_logging(app: Flask, level: str) -> None:
-    """Send the ``app.*`` module loggers to stderr at ``LOG_LEVEL`` (Docker collects stderr).
+    """Send the ``app.*`` and ``workers.*`` loggers to stderr at ``LOG_LEVEL`` (Docker collects stderr).
 
     ``basicConfig`` only adds a handler when the root logger has none, so it never doubles handlers that a test runner
     or Gunicorn already installed.
     """
     logging.basicConfig(format=LOG_FORMAT)
-    logging.getLogger("app").setLevel(level)
+    for package in LOGGED_PACKAGES:
+        logging.getLogger(package).setLevel(level)
     app.logger.setLevel(level)
