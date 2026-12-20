@@ -106,7 +106,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** isto kao T-0.7; ugovor odobren od C1 i C3.
 
 ### T-0.9 · Ugovori i stub-ovi: aktivnost, obaveštenja, WebSocket, izveštaji (C3)
-- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-0.9-contracts-activity` · **Status:** review
+- **Vlasnik:** C3 Nikola · **Grana:** `nikola/T-0.9-contracts-activity` · **Status:** done
 - **REQ:** REQ-28–REQ-34, REQ-48, REQ-54–REQ-56 (ugovor)
 - **Opis:** `api/activity.md`, `api/notifications.md`, `api/reports.md`, `websocket-events.md`; tabele prelazaka, praćenja, obaveštenja (`UNIQUE(user_id, event_key)`), izveštaja; stub-ovi `emit_to_user`, `emit_to_admins`, `emit_to_trail`, `notify_followers`, `get_followed_trails`.
 - **Zavisnosti:** blokiran od T-0.3; blokira T-1.8+.
