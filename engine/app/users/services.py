@@ -42,7 +42,7 @@ def create_user(new_user: NewUser, role: Role = DEFAULT_ROLE) -> User:
         db.session.commit()
     except IntegrityError as error:
         db.session.rollback()
-        if _violated_constraint(error) != EMAIL_UNIQUE_CONSTRAINT:
+        if violated_constraint(error) != EMAIL_UNIQUE_CONSTRAINT:
             raise
         # Neither the email nor the database message goes to the log (personal data, CLAUDE.md §7).
         logger.info("Registration refused: email already registered")
@@ -62,7 +62,8 @@ def get_user(user_id: int) -> User | None:
     return user
 
 
-def _violated_constraint(error: IntegrityError) -> str | None:
+def violated_constraint(error: IntegrityError) -> str | None:
+    """Name of the database constraint an ``IntegrityError`` broke, or ``None`` when the driver does not say."""
     diagnostics = getattr(error.orig, "diag", None)
     name = getattr(diagnostics, "constraint_name", None)
     return name if isinstance(name, str) else None

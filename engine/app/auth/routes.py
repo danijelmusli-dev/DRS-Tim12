@@ -3,14 +3,13 @@
 Routes only validate the request and call a service (CLAUDE.md §6).
 """
 
-from typing import Any
-
-from flask import Blueprint, Response, request
+from flask import Blueprint, Response
 
 from app.auth import services
 from app.auth.decorators import get_current_user, login_required
+from app.auth.http import json_object, no_store
 from app.auth.schemas import LoginSchema
-from app.common.errors import BadRequest, Unauthorized
+from app.common.errors import Unauthorized
 from app.common.responses import created, no_content, success
 from app.users.schemas import RegistrationSchema, UserSchema
 from app.users.services import create_user, get_user
@@ -18,22 +17,7 @@ from app.users.services import create_user, get_user
 bp = Blueprint("auth", __name__, url_prefix="/api")
 
 
-@bp.after_request
-def no_store(response: Response) -> Response:
-    """Tokens and personal data must not be kept by a browser or proxy cache."""
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
-def json_object() -> dict[str, Any]:
-    """The JSON body as an object. ``force`` ignores the Content-Type, so a wrong header still gets a 400, not a 415."""
-    try:
-        body = request.get_json(force=True, silent=True)
-    except RecursionError:  # deeply nested arrays or objects inside the size limit
-        body = None
-    if not isinstance(body, dict):
-        raise BadRequest("The request body must be a JSON object.")
-    return body
+bp.after_request(no_store)
 
 
 @bp.post("/auth/register")

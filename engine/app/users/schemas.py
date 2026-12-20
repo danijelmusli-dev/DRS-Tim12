@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Final
 
-from marshmallow import RAISE, Schema, ValidationError, fields, post_load, validate
+from marshmallow import RAISE, Schema, ValidationError, fields, post_load, validate, validates_schema
 
 from app.users.fields import EmailField, TrimmedString, no_control_characters
 from app.users.models import GENDERS, User
@@ -34,6 +34,15 @@ class NewUser:
     country: str
     street: str
     street_number: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileUpdate:
+    """Validated ``PATCH /api/users/me`` data: the changed profile fields and, for a password change, both passwords."""
+
+    changes: dict[str, Any]
+    current_password: str | None = field(default=None, repr=False)
+    new_password: str | None = field(default=None, repr=False)
 
 
 def _text(max_length: int) -> list[Any]:
@@ -66,8 +75,8 @@ def _iso_date(value: Any) -> date:
         raise ValidationError("Not a valid date. Use YYYY-MM-DD.") from None
 
 
-class RegistrationSchema(Schema):
-    """Body of ``POST /api/auth/register``. Unknown fields (including ``role``) are rejected."""
+class _UserFieldsSchema(Schema):
+    """The user fields and their rules, shared by registration and the profile update. Unknown fields are rejected."""
 
     class Meta:
         unknown = RAISE
@@ -82,9 +91,39 @@ class RegistrationSchema(Schema):
     street = TrimmedString(required=True, validate=_text(STREET_MAX_LENGTH))
     street_number = TrimmedString(required=True, validate=_text(STREET_NUMBER_MAX_LENGTH))
 
+
+class RegistrationSchema(_UserFieldsSchema):
+    """Body of ``POST /api/auth/register``. Every field is required; ``role`` is an unknown field."""
+
     @post_load
     def to_new_user(self, data: dict[str, Any], **_kwargs: Any) -> NewUser:
         return NewUser(**data)
+
+
+class ProfileUpdateSchema(_UserFieldsSchema):
+    """Body of ``PATCH /api/users/me``: any subset of the user fields (``password`` is the new password).
+
+    ``current_password`` proves who is asking when the password or the email changes; the service checks it. Its
+    rules are those of the login form (present, not absurdly long), not the strength rules of a new password.
+    """
+
+    current_password = fields.String(validate=[validate.Length(min=1, max=PASSWORD_MAX_LENGTH), no_control_characters])
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(partial=True, **kwargs)
+
+    @validates_schema
+    def passwords_come_in_a_pair(self, data: dict[str, Any], **_kwargs: Any) -> None:
+        if "password" in data and "current_password" not in data:
+            raise ValidationError("Required to change the password.", "current_password")
+
+    @post_load
+    def to_profile_update(self, data: dict[str, Any], **_kwargs: Any) -> ProfileUpdate:
+        return ProfileUpdate(
+            current_password=data.pop("current_password", None),
+            new_password=data.pop("password", None),
+            changes=data,
+        )
 
 
 def _timestamp(user: User) -> str:
