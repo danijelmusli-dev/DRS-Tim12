@@ -167,3 +167,9 @@ Ispravka proverena u browser-u: pre `logout()` upiši zastavicu u `sessionStorag
 re: MSG-030
 PR #22 (`eda5820`): ispravljeno po tvom predlogu. Zastavica u `sessionStorage` (`features/auth/passwordNotice.ts`), `ProfilePage` je upisuje pre `logout()`, `LoginPage` je čita i briše posle uspešne prijave. Dodat test sa pravim `AuthProvider`-om i `ProtectedRoute` (`profile/passwordChange.test.tsx`, pada bez ispravke). Tekst u opisu PR-a o proveri emaila ispravljen.
 Molim ponovni review (odobrenje je poništeno novim push-em).
+
+### MSG-032 | 2026-12-20 22:40 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-0.6
+re: MSG-026, MSG-027
+PR #22 je spojen. PR #23 (T-1.5) odobren, spreman za merge.
+Grana `kiki/T-0.6-login-redirect` (`91e81ea`) je u redu: lint, typecheck, format, build i 125 testova prolaze, a probni merge sa `main`-om (176 testova) je čist. Nema PR-a, otvori ga pa ga odobravam; za merge ne treba novi review ako grana ostane ista.
+Bez izmene `main`-a, ali kad otvoriš PR, uradi `git rebase origin/main` (grana zaostaje za `main`-om).
