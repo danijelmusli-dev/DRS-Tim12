@@ -9,6 +9,110 @@ enumerations are `VARCHAR` + `CHECK` (no native PostgreSQL `ENUM`, so adding a v
 
 <!-- Sections of C1, C2 and C4 are added by their owners. -->
 
+## C2 Kiki
+
+Common rules as for C3: integer identity primary keys, `TIMESTAMPTZ` in UTC with `DEFAULT now()`, enumerations are
+`VARCHAR` + `CHECK`. Assumed parent table (owned by C1, expected, owner confirms): `users(id, first_name, last_name, role)`.
+
+### `massifs` — mountain massifs (REQ-23)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `name` | `VARCHAR(100)` | no | | `uq_massifs_name`: `UNIQUE (name)` |
+
+### `trails` (REQ-22 – REQ-25)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `author_id` | `INTEGER` | no | | FK → `users.id` `ON DELETE CASCADE` |
+| `massif_id` | `INTEGER` | no | | FK → `massifs.id` `ON DELETE RESTRICT` |
+| `name` | `VARCHAR(150)` | no | | |
+| `trail_type` | `VARCHAR(16)` | no | | `loop`, `one_way`, `summit`, `ridge`, `riverside` |
+| `length_km` | `NUMERIC(6,2)` | no | | |
+| `ascent_m` | `INTEGER` | no | | Total ascent |
+| `peak_elevation_m` | `INTEGER` | no | | Highest point above sea level |
+| `peak_lat` | `DOUBLE PRECISION` | no | | Coordinates of the highest point (REQ-24) |
+| `peak_lon` | `DOUBLE PRECISION` | no | | |
+| `season` | `VARCHAR(16)` | no | | `spring`, `summer`, `autumn`, `winter`, `all_year` |
+| `start_time_of_day` | `VARCHAR(16)` | no | | `early_morning`, `morning`, `midday`, `afternoon` |
+| `duration_min` | `INTEGER` | no | | Estimated duration in minutes |
+| `difficulty` | `VARCHAR(8)` | no | | `easy`, `medium`, `hard` |
+| `group_size` | `INTEGER` | no | | Recommended group size |
+| `equipment` | `VARCHAR(2000)` | no | | Required equipment |
+| `image_url` | `VARCHAR(512)` | yes | `NULL` | URL returned by `upload_image` (C1) |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+| `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set on every update |
+
+Constraints: one `CHECK` per enumeration column (`ck_trails_<column>`) and per range in `api/trails.md`
+(`length_km`, `ascent_m`, `peak_elevation_m`, `peak_lat`, `peak_lon`, `duration_min`, `group_size`).
+
+Indexes: `ix_trails_author_id`, `ix_trails_massif_id`, `ix_trails_created_at`.
+
+### `trail_steps` — route description by sections (REQ-23)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
+| `position` | `INTEGER` | no | | Order of the section, from 1 |
+| `description` | `VARCHAR(2000)` | no | | |
+
+`uq_trail_steps_trail_position`: `UNIQUE (trail_id, position)`.
+
+### `trail_tags` — extra tags of a trail (REQ-23)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
+| `tag` | `VARCHAR(32)` | no | | `marked`, `water_source`, `mountain_hut`, `child_friendly`, `pets_allowed` |
+
+PK `pk_trail_tags` on `(trail_id, tag)`; `ck_trail_tags_tag` allows only the five values (no free text).
+
+### `ratings` (REQ-26)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `user_id` | `INTEGER` | no | | FK → `users.id` `ON DELETE CASCADE` |
+| `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
+| `value` | `INTEGER` | no | | `ck_ratings_value`: `CHECK (value BETWEEN 1 AND 5)` |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+| `updated_at` | `TIMESTAMPTZ` | no | `now()` | Set when the value changes |
+
+PK `pk_ratings` on `(user_id, trail_id)` (one rating per user and trail); `ix_ratings_trail_id`. That the author does not
+rate their own trail (decision K1) is checked in the service.
+
+### `comments` (REQ-52, REQ-53)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `INTEGER GENERATED ALWAYS AS IDENTITY` | no | | PK |
+| `user_id` | `INTEGER` | no | | FK → `users.id` `ON DELETE CASCADE` |
+| `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
+| `title` | `VARCHAR(150)` | no | | |
+| `text` | `VARCHAR(5000)` | no | | |
+| `image_url` | `VARCHAR(512)` | yes | `NULL` | URL returned by `upload_image` (C1) |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+
+`ix_comments_trail_created` on `(trail_id, created_at DESC, id DESC)`.
+
+C1's comment email job reads `id`, `user_id`, `trail_id`, `title`, `text` and `trails.name`, `trails.author_id` (read-only).
+
+### `favorites` (REQ-27, REQ-32)
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `user_id` | `INTEGER` | no | | FK → `users.id` `ON DELETE CASCADE` |
+| `trail_id` | `INTEGER` | no | | FK → `trails.id` `ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ` | no | `now()` | |
+
+PK `pk_favorites` on `(user_id, trail_id)`; `ix_favorites_trail_id`.
+
+Columns other modules may read: `trails.id`, `trails.name`, `trails.author_id`, `trails.massif_id`,
+`trails.peak_elevation_m`, `trails.peak_lat`, `trails.peak_lon`, `massifs.id`, `massifs.name`, `comments.id`, `comments.user_id`,
+`comments.trail_id`, `comments.title`, `comments.text`.
+
 ## C3 Nikola
 
 Assumed parent tables (owned by others, expected, owner confirms): `users(id)` (C1), `trails(id)` (C2).

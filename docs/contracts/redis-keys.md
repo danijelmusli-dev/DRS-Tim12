@@ -16,7 +16,10 @@ Rules for every key:
 
 ## C2 Kiki
 
-<!-- cache: keys (popular trails, top authors) are added by C2. -->
+| Key | Type | TTL | Written by | Invalidation / notes |
+|---|---|---|---|---|
+| `cache:trails:popular` | string (JSON list of the 20 most popular trail summaries) | 5 min | `GET /api/trails/popular` on a cache miss | Deleted by `invalidate_trail_caches()`: trail created, updated or deleted, trail image changed, rating added or changed, favorite added or removed, user deleted (REQ-60, decisions W2, W5). |
+| `cache:authors:top` | string (JSON list of the 50 best `TopAuthor` rows) | 10 min | `get_top_authors` on a cache miss | Deleted by the same `invalidate_trail_caches()` call. A changed user name shows after the TTL at the latest. |
 
 ## C3 Nikola
 
