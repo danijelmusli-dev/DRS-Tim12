@@ -178,7 +178,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** PNG od 1 MB → 201 i URL koji vraća istu sliku; 6 MB → 413; `.png` fajl koji je zapravo tekst → 415.
 
 ### T-1.5 · Model i CRUD staze
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.5-trail-crud` · **Status:** todo
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.5-trail-crud` · **Status:** in-progress
 - **REQ:** REQ-22, REQ-23, REQ-24, REQ-25, REQ-69
 - **Opis:** modeli staze, deonica, oznaka (spojna tabela), masiva; CRUD sa svim poljima; koordinate obavezne i u opsegu; izmena/brisanje samo vlasnik.
 - **Zavisnosti:** blokiran od T-0.8, T-1.2, T-1.4 (slika staze); blokira T-1.6, T-1.7, T-1.10 (koordinate), sve iz Iteracije 2 vezano za stazu.
@@ -192,7 +192,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **REQ:** REQ-23 (pregled)
 - **Opis:** `GET /api/trails` sa `q`, filterima (masiv, težina, tip) i paginacijom po `conventions.md`.
 - **Zavisnosti:** blokiran od T-1.5.
-- **Prihvatanje:** filter `difficulty=hard` vraća samo zahtevne; `meta.total` tačan; `per_page=500` se ograničava na 100.
+- **Prihvatanje:** filter `difficulty=hard` vraća samo zahtevne; `meta.total` tačan; `per_page=500` → 422 (`conventions.md` §4, zajednički helper).
 
 ### T-1.7 · Frontend staza
 - **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.7-trail-ui` · **Status:** todo
