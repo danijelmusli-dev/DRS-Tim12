@@ -325,3 +325,13 @@ def test_a_row_lock_held_by_the_caller_on_the_owner_ends_in_an_error_not_a_hang(
     with pytest.raises(OperationalError):
         services.upload_image(file_of(PNG), owner_id=user.id)
     db.session.rollback()
+
+
+def test_the_real_app_registers_the_route_and_serves_images(images_app: Flask, make_user: Callable[..., User]) -> None:
+    """``create_app`` alone (``blueprints.py``) exposes the route; the tests register nothing by hand."""
+    assert "uploads" in images_app.blueprints
+    user = make_user()
+    url = services.upload_image(file_of(PNG), owner_id=user.id)
+    response = images_app.test_client().get(url)
+    assert response.status_code == 200
+    assert response.data == PNG

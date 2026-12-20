@@ -13,6 +13,7 @@ from app.notifications.routes import bp as notifications_bp
 from app.reports.routes import bp as reports_bp
 from app.social.routes import bp as social_bp
 from app.trails.routes import bp as trails_bp
+from app.uploads.routes import bp as uploads_bp
 from app.users.routes import bp as users_bp
 from app.weather.routes import bp as weather_bp
 
@@ -20,6 +21,7 @@ BLUEPRINTS: tuple[Blueprint, ...] = (
     health_bp,  # C4
     auth_bp,  # C1
     users_bp,  # C1
+    uploads_bp,  # C1
     trails_bp,  # C2
     social_bp,  # C2
     activity_bp,  # C3

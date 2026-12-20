@@ -11,7 +11,6 @@ from app.auth.decorators import login_required
 from app.common.errors import ValidationFailed
 from app.common.responses import created
 from app.uploads import services
-from app.uploads.routes import bp as uploads_bp
 from tests.auth.conftest import make_user  # noqa: F401
 from tests.c1_fixtures import users_db  # noqa: F401
 
@@ -28,8 +27,6 @@ def file_of(data: bytes, filename: str = "photo.png") -> FileStorage:
 @pytest.fixture
 def images_app(users_db: Flask) -> Flask:  # noqa: F811
     """``users_db`` plus a stand-in for the endpoint of another module that receives a file and calls ``upload_image``."""
-    if "uploads" not in users_db.blueprints:
-        users_db.register_blueprint(uploads_bp)
 
     @users_db.post(UPLOAD_URL)
     @login_required
