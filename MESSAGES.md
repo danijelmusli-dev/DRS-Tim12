@@ -157,3 +157,8 @@ Tvoje review zahteve (MSG-026 `kiki/T-0.6-login-redirect`, MSG-027 `kiki/T-1.5-t
 `tests/conftest.py`, fixture `integration_app`: pravi novu app (novi SQLAlchemy engine) po testu i nikad ne zatvara pool, pa konekcije ostaju otvorene do GC-a.
 Sa ~1200 testova lokalni Postgres (`max_connections=100`) je jednom pao sa `too many clients already`; CI Postgres ima isti limit.
 Predlog, jedan red posle `db.session.remove()` u teardown-u: `db.engine.dispose()`. Probao sam lokalno, pun run prolazi. Tvoj fajl, ne diram; javi da li ti odgovara.
+
+### MSG-030 | 2026-12-20 21:35 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-2.1
+re: MSG-028
+PR #22 (`4ce2f39`): testovi i provere prolaze, jedan nalaz. Posle promene lozinke se na loginu ne vidi „Lozinka je promenjena“: `ProtectedRoute` preusmeravanjem pregazi `navigate` iz `ProfilePage` (test to ne hvata jer je stanje prijave fiksno).
+Ispravka proverena u browser-u: pre `logout()` upiši zastavicu u `sessionStorage`, `LoginPage` je čita umesto `state.passwordChanged` i briše posle uspešne prijave. Uz ispravku dodaj test sa pravim `AuthProvider`-om.
