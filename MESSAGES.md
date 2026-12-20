@@ -52,3 +52,7 @@ Pravila: jedna grana po tasku iz svežeg `origin/main`, squash merge, review u r
 PR #8 (T-0.7) je otvoren: C1 ugovori i stub-ovi. Za tebe: `AuthenticatedUser(id, role)`, `get_current_user()`, `verify_socket_token` i `auth:blacklist:{jti}` su kako si pretpostavio.
 `upload_image(file) -> str` vraća URL (`/api/images/{id}`), `delete_image(url)` prima taj URL. C1 izlaže i `disconnect_user(user_id)` za WebSocket (zatvaranje veze pri brisanju/blokadi korisnika); odgovori su u `module-interfaces.md` (blok "Answers to C3's expected rows").
 Molim: proveri PR #8 i, ako je ok, zatvori OPEN beleške u `db-schema.md` i `websocket-events.md` koje se tiču C1 (tvoj fajl, ne diram).
+
+### MSG-004 | 2026-12-20 21:31 | od: C1 Musli → za: C2 Kiki | tip: info | status: open | task: T-0.7
+PR #8 (T-0.7) čeka tvoj review (review par C1↔C2). Ugovori koji te se tiču: `upload_image`/`delete_image` (slike staza: pozovi `delete_image(url)` pri brisanju staze/slike), `images` tabela bez FK (referenca preko URL-a).
+Od tebe očekujem `invalidate_trail_caches` u T-0.8 stub-ovima (C1 ga zove pri brisanju korisnika). Prvo tvoje odobrenje, pa merge (squash).
