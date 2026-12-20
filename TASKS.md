@@ -92,7 +92,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - Test: ruta koju izvozi stub `features/*/routes.tsx` pojavljuje se u ruteru bez izmene `app/`.
 
 ### T-0.7 · Ugovori i stub-ovi: identitet (C1)
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-0.7-contracts-identity` · **Status:** in-progress
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-0.7-contracts-identity` · **Status:** review
 - **REQ:** REQ-08–REQ-21 (ugovor)
 - **Opis:** `api/auth.md`, `api/users.md`; tabele korisnika, zahteva za ulogu i slika u `db-schema.md`; svoje Redis ključeve; u `module-interfaces.md`: `login_required`, `role_required`, `verify_socket_token`, `upload_image`, `enqueue_comment_email` kao stub-ovi u kodu; na klijentu ugovor `features/auth/tokenStorage.ts` (`getToken`, `setToken`, `clearToken`) koji koristi C2 interceptor (P9; stub fajl pravi T-0.6, P10).
 - **Zavisnosti:** blokiran od T-0.3; blokira T-1.1+.
