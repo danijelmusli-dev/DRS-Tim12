@@ -117,7 +117,7 @@ and `reviewed_by` (admin id or `null`).
 - Response `200` with the stored `Content-Type`, `Cache-Control: public, max-age=31536000, immutable`,
   `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'`. A deleted image can stay in browser
   caches for up to a year (accepted). `404 NOT_FOUND` if the image does not exist.
-- The route lives in `engine/app/uploads/routes.py`, added in T-1.4 together with a `BLUEPRINTS` entry (C4 approves the
-  one-line change in `blueprints.py`).
+- The route lives in `engine/app/uploads/routes.py` (T-1.4). `image_id` must be 1 to 2147483647; anything else is `404`.
+  Only `GET` (and `HEAD`) exist; other methods are `405`.
 - There is no upload endpoint of its own. Other modules receive the file in their own endpoint and call
   `upload_image` (`module-interfaces.md`), which returns this URL.

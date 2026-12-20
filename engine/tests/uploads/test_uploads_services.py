@@ -1,52 +1,77 @@
-"""Stub behaviour of upload_image and delete_image (module-interfaces.md, C1)."""
-
-import io
+"""upload_image and delete_image with an in-memory storage (module-interfaces.md, C1): rules, owner and URLs."""
 
 import pytest
-from werkzeug.datastructures import FileStorage
+from flask import Flask, g
 
+from app.auth.types import AuthenticatedUser
 from app.common.errors import PayloadTooLarge, UnsupportedMediaType, ValidationFailed
 from app.uploads.models import MAX_IMAGE_BYTES
-from app.uploads.services import delete_image, detect_content_type, upload_image
-
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
-WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 16
+from app.uploads.services import delete_image, detect_content_type, get_image, upload_image
+from app.uploads.storage import StoredImage
+from tests.uploads.conftest import JPEG, PNG, WEBP, file_of
 
 
-def _file(data: bytes, filename: str = "photo.png") -> FileStorage:
-    return FileStorage(stream=io.BytesIO(data), filename=filename)
+class MemoryStorage:
+    def __init__(self) -> None:
+        self.images: dict[int, tuple[int, str, bytes]] = {}
+        self.next_id = 1
+
+    def save(self, owner_id: int, content_type: str, data: bytes) -> int:
+        image_id = self.next_id
+        self.next_id += 1
+        self.images[image_id] = (owner_id, content_type, data)
+        return image_id
+
+    def load(self, image_id: int) -> StoredImage | None:
+        found = self.images.get(image_id)
+        return None if found is None else StoredImage(content_type=found[1], data=found[2])
+
+    def delete(self, image_id: int) -> None:
+        self.images.pop(image_id, None)
 
 
-@pytest.mark.parametrize("data", [PNG, JPEG, WEBP])
-def test_supported_images_return_an_url(data: bytes) -> None:
-    assert upload_image(_file(data)).startswith("/api/images/")
+@pytest.fixture
+def storage() -> MemoryStorage:
+    return MemoryStorage()
 
 
-def test_type_is_checked_by_content_not_by_name() -> None:
+@pytest.mark.parametrize(("data", "expected"), [(PNG, "image/png"), (JPEG, "image/jpeg"), (WEBP, "image/webp")])
+def test_supported_images_are_stored_with_the_detected_type(storage: MemoryStorage, data: bytes, expected: str) -> None:
+    url = upload_image(file_of(data), owner_id=7, storage=storage)
+    assert url == "/api/images/1"
+    assert storage.images[1] == (7, expected, data)
+
+
+def test_every_upload_is_a_new_image(storage: MemoryStorage) -> None:
+    first = upload_image(file_of(PNG), owner_id=7, storage=storage)
+    second = upload_image(file_of(PNG), owner_id=7, storage=storage)
+    assert first != second
+
+
+def test_type_is_checked_by_content_not_by_name(storage: MemoryStorage) -> None:
     with pytest.raises(UnsupportedMediaType):
-        upload_image(_file(b"<?php echo 1; ?>", filename="shell.png"))
+        upload_image(file_of(b"<?php echo 1; ?>", filename="shell.png"), owner_id=7, storage=storage)
+    assert not storage.images
 
 
-def test_empty_file_is_a_validation_error() -> None:
+def test_a_png_name_does_not_make_a_jpeg_a_png(storage: MemoryStorage) -> None:
+    upload_image(file_of(JPEG, filename="x.png"), owner_id=7, storage=storage)
+    assert storage.images[1][1] == "image/jpeg"
+
+
+def test_empty_file_is_a_validation_error(storage: MemoryStorage) -> None:
     with pytest.raises(ValidationFailed):
-        upload_image(_file(b""))
+        upload_image(file_of(b""), owner_id=7, storage=storage)
 
 
-def test_image_over_5_mb_is_rejected() -> None:
+def test_image_over_5_mb_is_rejected_and_not_stored(storage: MemoryStorage) -> None:
     with pytest.raises(PayloadTooLarge):
-        upload_image(_file(PNG + b"\x00" * MAX_IMAGE_BYTES))
+        upload_image(file_of(PNG + b"\x00" * (MAX_IMAGE_BYTES - len(PNG) + 1)), owner_id=7, storage=storage)
+    assert not storage.images
 
 
-def test_image_of_exactly_5_mb_is_accepted() -> None:
-    assert upload_image(_file(PNG + b"\x00" * (MAX_IMAGE_BYTES - len(PNG))))
-
-
-def test_delete_image_is_idempotent_and_ignores_foreign_urls() -> None:
-    delete_image("/api/images/0")
-    delete_image("/api/images/0")
-    delete_image("https://example.com/x.png")
-    delete_image("")
+def test_image_of_exactly_5_mb_is_accepted(storage: MemoryStorage) -> None:
+    assert upload_image(file_of(PNG + b"\x00" * (MAX_IMAGE_BYTES - len(PNG))), owner_id=7, storage=storage)
 
 
 @pytest.mark.parametrize(
@@ -60,14 +85,59 @@ def test_delete_image_is_idempotent_and_ignores_foreign_urls() -> None:
         b"RIFF",
     ],
 )
-def test_other_formats_are_rejected(data: bytes) -> None:
+def test_other_formats_are_rejected(storage: MemoryStorage, data: bytes) -> None:
     with pytest.raises(UnsupportedMediaType):
-        upload_image(_file(data))
+        upload_image(file_of(data), owner_id=7, storage=storage)
 
 
-def test_one_byte_over_5_mb_is_rejected() -> None:
-    with pytest.raises(PayloadTooLarge):
-        upload_image(_file(PNG + b"\x00" * (MAX_IMAGE_BYTES - len(PNG) + 1)))
+def test_owner_defaults_to_the_current_user(app: Flask, storage: MemoryStorage) -> None:
+    with app.test_request_context():
+        g.current_user = AuthenticatedUser(id=42, role="hiker")
+        upload_image(file_of(PNG), storage=storage)
+    assert storage.images[1][0] == 42
+
+
+def test_owner_is_needed_outside_a_request(storage: MemoryStorage) -> None:
+    with pytest.raises(RuntimeError):
+        upload_image(file_of(PNG), storage=storage)
+
+
+def test_delete_image_removes_only_the_image_behind_an_own_url(storage: MemoryStorage) -> None:
+    first = upload_image(file_of(PNG), owner_id=7, storage=storage)
+    second = upload_image(file_of(PNG), owner_id=7, storage=storage)
+    delete_image(first, storage=storage)
+    assert list(storage.images) == [2]
+    assert get_image(2, storage=storage) is not None
+    assert second == "/api/images/2"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        "/api/images/",
+        "/api/images/abc",
+        "/api/images/-1",
+        "/api/images/1/2",
+        "/api/images/1?x=1",
+        "/api/images/١",
+        "/api/images/99999999999",
+        "https://example.com/api/images/1",
+        "api/images/1",
+        " /api/images/1",
+    ],
+)
+def test_delete_image_ignores_urls_that_are_not_ours(storage: MemoryStorage, url: str) -> None:
+    upload_image(file_of(PNG), owner_id=7, storage=storage)
+    delete_image(url, storage=storage)
+    assert list(storage.images) == [1]
+
+
+def test_delete_image_is_idempotent(storage: MemoryStorage) -> None:
+    url = upload_image(file_of(PNG), owner_id=7, storage=storage)
+    delete_image(url, storage=storage)
+    delete_image(url, storage=storage)
+    assert not storage.images
 
 
 @pytest.mark.parametrize(("data", "expected"), [(PNG, "image/png"), (JPEG, "image/jpeg"), (WEBP, "image/webp")])
