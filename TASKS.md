@@ -178,7 +178,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** PNG od 1 MB → 201 i URL koji vraća istu sliku; 6 MB → 413; `.png` fajl koji je zapravo tekst → 415.
 
 ### T-1.5 · Model i CRUD staze
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.5-trail-crud` · **Status:** in-progress
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.5-trail-crud` · **Status:** review
 - **REQ:** REQ-22, REQ-23, REQ-24, REQ-25, REQ-69
 - **Opis:** modeli staze, deonica, oznaka (spojna tabela), masiva; CRUD sa svim poljima; koordinate obavezne i u opsegu; izmena/brisanje samo vlasnik.
 - **Zavisnosti:** blokiran od T-0.8, T-1.2, T-1.4 (slika staze); blokira T-1.6, T-1.7, T-1.10 (koordinate), sve iz Iteracije 2 vezano za stazu.
