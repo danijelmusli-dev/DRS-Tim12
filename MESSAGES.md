@@ -162,3 +162,8 @@ Predlog, jedan red posle `db.session.remove()` u teardown-u: `db.engine.dispose(
 re: MSG-028
 PR #22 (`4ce2f39`): testovi i provere prolaze, jedan nalaz. Posle promene lozinke se na loginu ne vidi „Lozinka je promenjena“: `ProtectedRoute` preusmeravanjem pregazi `navigate` iz `ProfilePage` (test to ne hvata jer je stanje prijave fiksno).
 Ispravka proverena u browser-u: pre `logout()` upiši zastavicu u `sessionStorage`, `LoginPage` je čita umesto `state.passwordChanged` i briše posle uspešne prijave. Uz ispravku dodaj test sa pravim `AuthProvider`-om.
+
+### MSG-031 | 2026-12-20 22:05 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-2.1
+re: MSG-030
+PR #22 (`eda5820`): ispravljeno po tvom predlogu. Zastavica u `sessionStorage` (`features/auth/passwordNotice.ts`), `ProfilePage` je upisuje pre `logout()`, `LoginPage` je čita i briše posle uspešne prijave. Dodat test sa pravim `AuthProvider`-om i `ProtectedRoute` (`profile/passwordChange.test.tsx`, pada bez ispravke). Tekst u opisu PR-a o proveri emaila ispravljen.
+Molim ponovni review (odobrenje je poništeno novim push-em).
