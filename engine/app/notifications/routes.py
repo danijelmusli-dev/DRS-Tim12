@@ -6,7 +6,8 @@ module owner, who adds the routes here; the factory already registers ``bp``.
 
 from flask import Blueprint
 
-# Imported so that create_app() registers the module's tables in db.metadata, where Alembic looks for them.
-from app.notifications import models  # noqa: F401
+# Imported for its side effect: it registers C3's Socket.IO handlers. The factory imports every blueprint, so this
+# happens before ``create_app`` binds Socket.IO, without changing the factory (owner C4).
+from app.realtime import handlers  # noqa: F401
 
 bp = Blueprint("notifications", __name__, url_prefix="/api")

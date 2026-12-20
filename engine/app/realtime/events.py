@@ -5,7 +5,7 @@ optional in the types below because ``emit_*`` adds it when the caller leaves it
 """
 
 from enum import StrEnum
-from typing import Final, Literal, NotRequired, TypedDict
+from typing import Final, Literal, NotRequired, TypeAlias, TypedDict
 
 from app.activity.types import WeatherCondition
 from app.notifications.types import JsonDict, NotificationType, StormAlertNotificationPayload
@@ -141,8 +141,11 @@ class StormAlertPayload(StormAlertNotificationPayload):
 # --- §4 client -> server acks ------------------------------------------------------------------------------------
 
 
+SubscribeErrorCode: TypeAlias = Literal["NOT_FOUND", "VALIDATION_ERROR", "UNAUTHORIZED", "SERVICE_UNAVAILABLE"]
+
+
 class SubscribeError(TypedDict):
-    code: Literal["NOT_FOUND", "VALIDATION_ERROR", "UNAUTHORIZED"]
+    code: SubscribeErrorCode
     message: str
 
 
