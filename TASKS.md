@@ -256,7 +256,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** `PATCH /api/users/me` menja polja → 200; tuđi email → 409; korisnik ne može da menja tuđi profil (403).
 
 ### T-2.2 · Zahtev za ulogu autora i admin backend
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.2-author-requests` · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.2-author-requests` · **Status:** in-progress
 - **REQ:** REQ-14, REQ-15, REQ-16, REQ-17, REQ-19
 - **Opis:** zahtev (najviše jedan aktivan), admin lista korisnika, brisanje naloga (ne sebe; posle brisanja poziva `invalidate_trail_caches()` jer kaskada briše staze i ocene), odobravanje/odbijanje (razlog obavezan), `emit_to_admins` pri novom zahtevu i `emit_to_user` posle odluke.
 - **Zavisnosti:** blokiran od T-1.2, T-1.8; blokira T-2.3, T-2.4.
