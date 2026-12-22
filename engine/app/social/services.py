@@ -112,9 +112,7 @@ def get_trail_counts(trail_ids: Collection[int]) -> dict[int, TrailCounts]:
     favorites = dict(
         db.session.execute(
             db.select(Favorite.trail_id, func.count()).where(Favorite.trail_id.in_(ids)).group_by(Favorite.trail_id)
-        )
-        .tuples()
-        .all()  # a list: dict() of a Result itself would read it as a mapping (it has keys())
+        ).all()  # a list of rows: dict() of the Result itself would read it as a mapping (it has keys())
     )
     return {
         trail_id: TrailCounts(
