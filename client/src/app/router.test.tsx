@@ -3,19 +3,22 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import type { PropsWithChildren } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getToken, setToken } from '../features/auth/tokenStorage';
 import { apiClient } from './api';
 import { appRoutes } from './router';
 import type { FeatureModule } from './types';
 
 // Other modules are faked so that their owners can implement them without touching these tests.
+const session = vi.hoisted(() => ({ loggedIn: true }));
 vi.mock('../features/auth/AuthProvider', async () => {
   const { AuthContext, loggedOutValue } = await import('../features/auth/AuthContext');
   const { hiker } = await import('../features/auth/testUtils');
   return {
     AuthProvider: ({ children }: PropsWithChildren) => (
-      <AuthContext value={{ ...loggedOutValue, user: hiker }}>{children}</AuthContext>
+      <AuthContext value={{ ...loggedOutValue, user: session.loggedIn ? hiker : null }}>
+        {children}
+      </AuthContext>
     ),
   };
 });
@@ -52,6 +55,10 @@ function visit(path: string | { pathname: string; state: unknown }) {
 }
 
 describe('app routes', () => {
+  beforeEach(() => {
+    session.loggedIn = true;
+  });
+
   it('shows the trail list at the root, inside the layout', async () => {
     visit('/');
     expect(await screen.findByText('Uspon na Midžor')).toBeInTheDocument();
@@ -89,6 +96,7 @@ describe('app routes', () => {
 
   it('keeps the remembered page when a token is rejected on the login page', async () => {
     setToken('expired');
+    session.loggedIn = false;
     const from = { pathname: '/trails/7' };
     const router = visit({ pathname: '/login', state: { from } });
     await expect(apiClient.get('/x', { adapter: reject401 })).rejects.toThrow();

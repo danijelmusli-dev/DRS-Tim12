@@ -29,10 +29,10 @@ afterEach(() => {
 
 it('leaves a visitor with an expired token on a public page, logged out', async () => {
   setToken('expired');
-  const router = createMemoryRouter(appRoutes, { initialEntries: ['/'] });
+  const router = createMemoryRouter(appRoutes, { initialEntries: ['/register'] });
   render(<RouterProvider router={router} />);
 
   expect(await screen.findByRole('link', { name: 'Prijava' })).toBeInTheDocument();
   await waitFor(() => expect(getToken()).toBeNull());
-  expect(router.state.location.pathname).toBe('/');
+  expect(router.state.location.pathname).toBe('/register');
 });
