@@ -771,7 +771,7 @@ def get_weather(lat: float, lon: float) -> WeatherResult:
     """
 ```
 
-**Stub (in the code since T-0.10, real in T-1.10):** returns `{"status": "unavailable", "current": None, "daily": [], "fetched_at": None}` and logs at DEBUG.
+**Implemented (T-1.10):** Open-Meteo through `app/weather/client.py` (stdlib HTTP, `WEATHER_TIMEOUT_S` per connection and read), cache in `app/weather/cache.py`. Until T-2.13 there is no circuit breaker yet: an API failure falls back to the backup at once. Visibility is `None` when Open-Meteo leaves it out.
 
 ### `invalidate_weather_cache` — `engine/app/weather/services.py`
 
@@ -789,7 +789,7 @@ def invalidate_weather_cache(lat: float, lon: float) -> None:
     """
 ```
 
-**Stub (in the code since T-0.10, real in T-1.10):** logs `INFO weather stub: invalidate lat=<lat> lon=<lon>` and returns.
+**Implemented (T-1.10):** deletes `weather:current:{lat}:{lon}` and `weather:stale:{lat}:{lon}` of the rounded peak.
 
 ### Circuit breaker (internal, documented because the web process and the storm worker share it)
 
