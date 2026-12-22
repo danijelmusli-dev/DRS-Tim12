@@ -46,3 +46,17 @@ class LogEntry:
     image_url: str | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class FollowState:
+    trail_id: int
+    is_following: bool
+    follower_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class FollowedEntry:
+    trail_id: int
+    trail_name: str
+    followed_at: datetime

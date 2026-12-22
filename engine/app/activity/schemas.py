@@ -15,7 +15,7 @@ from typing import Any, Final, TypedDict
 
 from marshmallow import Schema, ValidationError, fields, post_load, validate, validates, validates_schema
 
-from app.activity.types import LogEntry, WeatherCondition
+from app.activity.types import FollowedEntry, FollowState, LogEntry, WeatherCondition
 from app.realtime.events import TrailLogCreatedPayload, TrailLogEventLog
 
 MAX_DURATION_HOURS: Final = 168
@@ -242,3 +242,24 @@ def trail_log_created_payload(entry: LogEntry, *, is_new_record: bool) -> TrailL
         "is_new_record": is_new_record,
         "occurred_at": _utc(entry.created_at),
     }
+
+
+class FollowObject(TypedDict):
+    """``data`` of the follow endpoints. Only a count of followers is ever returned, never who they are."""
+
+    trail_id: int
+    is_following: bool
+    follower_count: int
+
+
+class FollowedTrailObject(TypedDict):
+    trail: _TrailRef
+    followed_at: str
+
+
+def serialize_follow(state: FollowState) -> FollowObject:
+    return {"trail_id": state.trail_id, "is_following": state.is_following, "follower_count": state.follower_count}
+
+
+def serialize_followed(entry: FollowedEntry) -> FollowedTrailObject:
+    return {"trail": {"id": entry.trail_id, "name": entry.trail_name}, "followed_at": _utc(entry.followed_at)}

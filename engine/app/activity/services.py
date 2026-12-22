@@ -8,7 +8,9 @@ Rules that shape this module:
   checked first, the image is stored while no row is locked, and an image nothing refers to is deleted again.
 * An old image is deleted only after the row that showed it was committed. A failed deletion is logged, never raised.
 
-``get_followed_trails`` is still a stub (T-2.11).
+After the commit of a new log the followers of the trail are notified (REQ-34); see ``_notify_followers``.
+Following and ``get_followed_trails`` live in ``app.activity.follows``; ``get_followed_trails`` is re-exported here
+because C4 imports it from this module.
 """
 
 import logging
@@ -20,12 +22,21 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from werkzeug.datastructures import FileStorage
 
+from app.activity.follows import get_followed_trails as get_followed_trails  # re-exported for C4
 from app.activity.models import TrailLog
+from app.activity.notices import trail_log_event_key, trail_log_message, trail_log_payload
+from app.activity.references import (
+    ensure_trail_exists,
+    is_foreign_key_violation,
+    vanished_parent,
+)
 from app.activity.schemas import MAX_DATABASE_ID, trail_log_created_payload
-from app.activity.types import FollowedTrail, LogEntry, WeatherCondition
+from app.activity.types import LogEntry, WeatherCondition
 from app.common.errors import Forbidden, NotFound, Unauthorized, ValidationFailed
 from app.common.pagination import PageMeta, PageParams, paginate
 from app.extensions import db
+from app.notifications.services import notify_followers
+from app.notifications.types import NotificationType
 from app.realtime.emit import emit_to_trail
 from app.realtime.events import ServerEvent
 from app.trails.models import Trail
@@ -35,8 +46,6 @@ from app.users.models import User
 
 logger = logging.getLogger(__name__)
 
-FOREIGN_KEY_VIOLATION = "23503"  # PostgreSQL SQLSTATE
-TRAIL_NOT_FOUND = "Trail not found."
 LOG_NOT_FOUND = "Log not found."
 EMPTY_UPDATE_MESSAGE = "Send at least one field to change."
 _RECORD_ORDER = (TrailLog.duration_min, TrailLog.traversed_on, TrailLog.id)  # fastest, then earliest, then first
@@ -50,15 +59,6 @@ class CreatedLog:
 
 
 # --- Reading ---------------------------------------------------------------------------------------------------------
-
-
-def ensure_trail_exists(trail_id: int) -> None:
-    """Raises:
-    NotFound: there is no such trail.
-    """
-    # An id beyond the 32-bit column cannot exist; asking the database would be an error, not a "not found".
-    if trail_id > MAX_DATABASE_ID or db.session.scalar(db.select(Trail.id).where(Trail.id == trail_id)) is None:
-        raise NotFound(TRAIL_NOT_FOUND)
 
 
 def _entries(logs: Sequence[TrailLog]) -> list[LogEntry]:
@@ -220,14 +220,16 @@ def create_log(user_id: int, trail_id: int, data: dict[str, Any]) -> CreatedLog:
     except IntegrityError as error:
         db.session.rollback()
         _discard_image(image_url)
-        if getattr(error.orig, "sqlstate", None) != FOREIGN_KEY_VIOLATION:
+        if not is_foreign_key_violation(error):
             raise  # a check or unique violation is a bug, not a deleted trail or account
-        raise _vanished_parent(trail_id) from None
+        raise vanished_parent(trail_id) from None
     except Exception:
         db.session.rollback()
         _discard_image(image_url)
         raise
-    return CreatedLog(entry, _announce(entry))
+    is_new_record = _announce(entry)
+    _notify_followers(entry)  # separate from the event: neither may stop the other
+    return CreatedLog(entry, is_new_record)
 
 
 def update_log(log_id: int, user_id: int, data: dict[str, Any]) -> LogEntry:
@@ -307,12 +309,6 @@ def _store_image(file: FileStorage | None, user_id: int) -> str | None:
         raise Unauthorized from None  # the account was deleted while the request ran
 
 
-def _vanished_parent(trail_id: int) -> NotFound | Unauthorized:
-    """A foreign key failed: the trail or the account was deleted while the request ran."""
-    trail_exists = db.session.scalar(db.select(Trail.id).where(Trail.id == trail_id)) is not None
-    return Unauthorized() if trail_exists else NotFound(TRAIL_NOT_FOUND)
-
-
 def _announce(entry: LogEntry) -> bool:
     """After the commit: find out whether the new log is the trail record and tell the trail's viewers.
 
@@ -332,6 +328,28 @@ def _announce(entry: LogEntry) -> bool:
     return is_new_record
 
 
+def _notify_followers(entry: LogEntry) -> None:
+    """After the commit: one stored notification and one ``notification.created`` per follower (REQ-34).
+
+    The one who logged the traversal is left out, also when they follow the trail. ``notify_followers`` commits itself,
+    so it runs only now that the log is saved. Its failure (database, Redis, a log deleted meanwhile) is logged without
+    personal data and never fails the request.
+    """
+    try:
+        notify_followers(
+            entry.trail_id,
+            NotificationType.TRAIL_LOG,
+            trail_log_message(entry),
+            trail_log_event_key(entry.id),
+            payload=dict(trail_log_payload(entry)),
+            log_id=entry.id,
+            exclude_user_id=entry.user_id,
+        )
+    except Exception as error:
+        db.session.rollback()
+        logger.error("Could not notify the followers of log %s: %s", entry.id, type(error).__name__)  # noqa: TRY400
+
+
 def _discard_image(url: str | None) -> None:
     """Delete an image nothing refers to any more. A failure leaves an orphan and must not fail the request."""
     if url is None:
@@ -340,23 +358,3 @@ def _discard_image(url: str | None) -> None:
         delete_image(url)
     except Exception:
         logger.exception("Could not delete an unused image")
-
-
-# --- Stub ------------------------------------------------------------------------------------------------------------
-
-
-def get_followed_trails() -> list[FollowedTrail]:
-    """Return every trail that has at least one follower, with its peak coordinates (for the storm worker, REQ-45).
-
-    Returns:
-        List ordered by ``trail_id``; empty list when nobody follows anything. Coordinates are returned as stored
-        (not rounded); grouping by rounded coordinates is the caller's job (C4).
-
-    Raises:
-        sqlalchemy.exc.OperationalError: database unavailable (the storm worker skips the cycle).
-
-    Idempotency: read-only.
-    """
-    # STUB: replaced in T-2.11 together with the follows endpoints.
-    logger.debug("activity stub: get_followed_trails returns no trails")
-    return []
