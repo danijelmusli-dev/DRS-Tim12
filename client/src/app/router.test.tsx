@@ -25,7 +25,12 @@ vi.mock('../features/weather', () => ({
   WeatherWidget: ({ trailId }: { trailId: number }) => <p>weather {trailId}</p>,
 }));
 
-function visit(path: string) {
+function reject401(config: InternalAxiosRequestConfig) {
+  const response = { status: 401, statusText: '', data: {}, headers: new AxiosHeaders(), config };
+  return Promise.reject(new AxiosError('failed', undefined, config, null, response));
+}
+
+function visit(path: string | { pathname: string; state: unknown }) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
@@ -60,15 +65,18 @@ describe('app routes', () => {
   it('sends the user to the login page when the server rejects the token', async () => {
     setToken('expired');
     const router = visit('/trails/7');
-    const adapter = (config: InternalAxiosRequestConfig) => {
-      const response = { status: 401, statusText: '', data: {}, headers: new AxiosHeaders() };
-      return Promise.reject(
-        new AxiosError('failed', undefined, config, null, { ...response, config }),
-      );
-    };
-    await expect(apiClient.get('/x', { adapter })).rejects.toThrow();
+    await expect(apiClient.get('/x', { adapter: reject401 })).rejects.toThrow();
     expect(getToken()).toBeNull();
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
+    expect(router.state.location.state).toMatchObject({ from: { pathname: '/trails/7' } });
+  });
+
+  it('keeps the remembered page when a token is rejected on the login page', async () => {
+    setToken('expired');
+    const from = { pathname: '/trails/7' };
+    const router = visit({ pathname: '/login', state: { from } });
+    await expect(apiClient.get('/x', { adapter: reject401 })).rejects.toThrow();
+    expect(router.state.location.state).toEqual({ from });
   });
 
   it.each(['/trails/abc', '/trails/0', '/nepostojece'])('shows "not found" for %s', (path) => {
