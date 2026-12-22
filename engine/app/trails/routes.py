@@ -9,11 +9,21 @@ from flask import Blueprint, Response, request
 
 from app.auth.decorators import get_current_user, login_required, role_required
 from app.common.errors import BadRequest, ValidationFailed
-from app.common.responses import created, no_content, success
+from app.common.pagination import parse_page_params, parse_sort
+from app.common.responses import created, no_content, success, success_list
 from app.social import services as social_services
 from app.trails import services
 from app.trails.models import Trail
-from app.trails.schemas import MAX_DATABASE_ID, TrailInput, TrailInputSchema, massif_object, trail_object
+from app.trails.schemas import (
+    MAX_DATABASE_ID,
+    TrailFilters,
+    TrailFiltersSchema,
+    TrailInput,
+    TrailInputSchema,
+    massif_object,
+    trail_object,
+    trail_summary_object,
+)
 
 bp = Blueprint("trails", __name__, url_prefix="/api")
 
@@ -50,6 +60,16 @@ def create_trail() -> tuple[Response, int]:
     """Publish a trail (REQ-22 – REQ-24)."""
     trail = services.create_trail(get_current_user().id, _trail_input())
     return created(_trail_data(trail))
+
+
+@bp.get("/trails")
+@login_required
+def list_trails() -> tuple[Response, int]:
+    """Search, filter and page through the trails (REQ-23)."""
+    filters: TrailFilters = TrailFiltersSchema().load(request.args)
+    sort = parse_sort(request.args, services.LIST_SORT_FIELDS, services.DEFAULT_LIST_SORT)
+    rows, meta = services.list_trails(filters, sort, parse_page_params(request.args))
+    return success_list([trail_summary_object(row.trail, row.author, row.counts) for row in rows], meta)
 
 
 @bp.get(f"/trails/{TRAIL_ID}")

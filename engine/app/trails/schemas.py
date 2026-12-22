@@ -7,9 +7,9 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from marshmallow import RAISE, Schema, ValidationError, fields, post_load, validate
+from marshmallow import EXCLUDE, RAISE, Schema, ValidationError, fields, post_load, validate
 
-from app.social.types import TrailSocial
+from app.social.types import TrailCounts, TrailSocial
 from app.trails.models import (
     EQUIPMENT_LENGTH,
     SECTION_DESCRIPTION_LENGTH,
@@ -51,6 +51,16 @@ class TrailInput:
     equipment: str
     section_descriptions: tuple[str, ...]
     tags: tuple[TagCode, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TrailFilters:
+    """Validated filters of ``GET /api/trails``; ``None`` means "no filter"."""
+
+    q: str | None = None
+    massif_id: int | None = None
+    difficulty: Difficulty | None = None
+    trail_type: TrailType | None = None
 
 
 class JsonInteger(fields.Integer):
@@ -167,6 +177,22 @@ class TrailInputSchema(Schema):
         )
 
 
+class TrailFiltersSchema(Schema):
+    """Query of ``GET /api/trails``; ``sort``, ``page`` and ``per_page`` are read by the shared pagination helper."""
+
+    class Meta:
+        unknown = EXCLUDE
+
+    q = TrimmedString(validate=[validate.Length(max=TRAIL_NAME_LENGTH), no_control_characters])
+    massif_id = fields.Integer(validate=validate.Range(min=1, max=MAX_DATABASE_ID))
+    difficulty = fields.Enum(Difficulty, by_value=True)
+    trail_type = fields.Enum(TrailType, by_value=True)
+
+    @post_load
+    def to_filters(self, data: dict[str, Any], **_kwargs: Any) -> TrailFilters:
+        return TrailFilters(**{**data, "q": data.get("q") or None})
+
+
 def massif_object(massif: Massif) -> dict[str, Any]:
     return {"id": massif.id, "name": massif.name}
 
@@ -205,4 +231,24 @@ def trail_object(trail: Trail, author: User, social: TrailSocial) -> Mapping[str
         "is_favorite": social.is_favorite,
         "created_at": _timestamp(trail.created_at),
         "updated_at": _timestamp(trail.updated_at),
+    }
+
+
+def trail_summary_object(trail: Trail, author: User, counts: TrailCounts) -> Mapping[str, Any]:
+    """The "Trail summary" of the API (list rows)."""
+    return {
+        "id": trail.id,
+        "name": trail.name,
+        "massif": massif_object(trail.massif),
+        "trail_type": trail.trail_type.value,
+        "length_km": float(trail.length_km),
+        "ascent_m": trail.ascent_m,
+        "peak_elevation_m": trail.peak_elevation_m,
+        "difficulty": trail.difficulty.value,
+        "duration_min": trail.duration_min,
+        "image_url": trail.image_url,
+        "author": {"id": author.id, "first_name": author.first_name, "last_name": author.last_name},
+        "avg_rating": counts.avg_rating,
+        "rating_count": counts.rating_count,
+        "favorites_count": counts.favorites_count,
     }
