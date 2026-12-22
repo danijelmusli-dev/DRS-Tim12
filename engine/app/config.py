@@ -6,7 +6,8 @@ failing later on the first request. Secrets and addresses have no default in cod
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Any, Final
 
@@ -18,6 +19,12 @@ POSTGRES_SCHEMES: Final = ("postgresql+psycopg://", "postgresql://", "postgres:/
 SQLALCHEMY_POSTGRES_SCHEME: Final = "postgresql+psycopg://"
 SOCKETIO_ASYNC_MODES: Final = frozenset({"gevent", "threading"})
 LOG_LEVELS: Final = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
+SECURITY_NONE: Final = "none"
+SMTP_SECURITY_MODES: Final = frozenset({"starttls", "ssl", SECURITY_NONE})
+MAX_PORT: Final = 65535
+# Per socket operation (connect, each answer), not for the whole send: kept well below the 60 s RQ job timeout
+# (conventions §6) so a stalled SMTP server fails the job instead of holding the worker.
+MAX_SMTP_TIMEOUT_S: Final = 30
 BUNDLED_PDF_FONT_DIR: Final = Path(__file__).resolve().parent / "reports" / "fonts"
 
 # Largest accepted request body. Images are limited to 5 MB by C1's upload service (conventions §3, 413); the extra
@@ -41,11 +48,27 @@ DEFAULTS: Final[Mapping[str, str]] = {
     "PDF_FONT_DIR": str(BUNDLED_PDF_FONT_DIR),
     "SOCKETIO_ASYNC_MODE": "gevent",
     "LOG_LEVEL": "INFO",
+    "SMTP_PORT": "587",
+    "SMTP_SECURITY": "starttls",
+    "SMTP_TIMEOUT_S": "10",
 }
 
 
 class ConfigError(RuntimeError):
     """One or more environment variables are missing or invalid. The message lists every problem."""
+
+
+@dataclass(frozen=True, slots=True)
+class MailSettings:
+    """SMTP connection and sender address (REQ-18, REQ-53, decision O4). ``password`` never appears in ``repr``."""
+
+    host: str
+    port: int
+    username: str
+    password: str = field(repr=False)
+    sender: str
+    security: str
+    timeout_s: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +91,7 @@ class Settings:
     pdf_font_dir: Path
     socketio_async_mode: str
     log_level: str
+    mail: MailSettings | None  # None: no SMTP_HOST, so no email is sent
 
     def to_flask_config(self) -> dict[str, Any]:
         """Flask and extension settings derived from this object (``app.config`` keys)."""
@@ -96,6 +120,7 @@ class Settings:
             "STORM_PRECIP_MM_H": self.storm_precip_mm_h,
             "REPORT_TTL_HOURS": self.report_ttl_hours,
             "PDF_FONT_DIR": str(self.pdf_font_dir),
+            "MAIL_ENABLED": self.mail is not None,  # only the flag: the SMTP password is no app.config key of its own
         }
 
 
@@ -114,6 +139,11 @@ class _Reader:
             return DEFAULTS[name]
         self.errors.append(f"{name} is required")
         return ""
+
+    def optional(self, name: str, *, strip: bool = True) -> str:
+        """The value (trimmed unless ``strip`` is off, as for a password), ``""`` when it is not set and has no default."""
+        value = self._env.get(name, "")
+        return (value.strip() if strip else value) or DEFAULTS.get(name, "")
 
     def positive_int(self, name: str) -> int:
         value = self.raw(name)
@@ -174,6 +204,46 @@ def _cors_origins(reader: _Reader) -> tuple[str, ...]:
     return origins
 
 
+def _smtp_sender(reader: _Reader) -> str:
+    sender = reader.raw("SMTP_FROM")
+    # A bare address (no display name, no line breaks): the sender name is added where the message is built.
+    address = parseaddr(sender)[1]
+    if sender and (address != sender or "@" not in address):
+        reader.errors.append("SMTP_FROM must be an email address, e.g. noreply@example.com")
+    return sender
+
+
+def _mail_settings(reader: _Reader) -> MailSettings | None:
+    """SMTP settings, or ``None`` when ``SMTP_HOST`` is empty (email switched off). Values are never echoed."""
+    host = reader.optional("SMTP_HOST")
+    if not host:
+        return None
+    username = reader.optional("SMTP_USERNAME")
+    password = reader.optional("SMTP_PASSWORD", strip=False)
+    if bool(username) != bool(password):
+        reader.errors.append("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+    if not (username.isascii() and password.isascii()):
+        reader.errors.append("SMTP_USERNAME and SMTP_PASSWORD must contain only ASCII characters")
+    port = reader.positive_int("SMTP_PORT")
+    if port > MAX_PORT:
+        reader.errors.append(f"SMTP_PORT must be at most {MAX_PORT}, got {port}")
+    timeout_s = reader.positive_int("SMTP_TIMEOUT_S")
+    if timeout_s > MAX_SMTP_TIMEOUT_S:
+        reader.errors.append(f"SMTP_TIMEOUT_S must be at most {MAX_SMTP_TIMEOUT_S}, got {timeout_s}")
+    security = reader.choice("SMTP_SECURITY", SMTP_SECURITY_MODES)
+    if security == SECURITY_NONE and username:
+        reader.errors.append("SMTP_SECURITY=none would send the SMTP login unencrypted; use starttls or ssl")
+    return MailSettings(
+        host=host,
+        port=port,
+        username=username,
+        password=password,
+        sender=_smtp_sender(reader),
+        security=security,
+        timeout_s=timeout_s,
+    )
+
+
 def load_settings(env: Mapping[str, str]) -> Settings:
     """Build ``Settings`` from an environment mapping (normally ``os.environ``).
 
@@ -200,6 +270,7 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         pdf_font_dir=Path(reader.raw("PDF_FONT_DIR")),
         socketio_async_mode=reader.choice("SOCKETIO_ASYNC_MODE", SOCKETIO_ASYNC_MODES),
         log_level=reader.choice("LOG_LEVEL", LOG_LEVELS, upper=True),
+        mail=_mail_settings(reader),
     )
     if not settings.pdf_font_dir.is_dir():
         reader.errors.append(f"PDF_FONT_DIR must be an existing directory, got {str(settings.pdf_font_dir)!r}")

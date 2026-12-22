@@ -17,6 +17,8 @@ Rules for every key:
 | `auth:login:fails:{email_hash}` | integer counter | `LOGIN_LOCK_SECONDS` = 15 min, set on the first failure | login service, `INCR` before the password check, TTL set in the same atomic step | Failed attempts for one email (REQ-10). Deleted on a successful login and when the lock is set. |
 | `auth:login:lock:{email_hash}` | string `"1"` | `LOGIN_LOCK_SECONDS` = 15 min | login service, when the counter reaches `LOGIN_MAX_FAILURES` = 3 | Exists = login refused with 423; `retry_after_seconds` is its remaining TTL. Expires by itself. |
 | `auth:blacklist:{jti}` | string `"1"` | remaining lifetime of the token (`exp` − now) | logout, password change | Revoked token (REQ-11). Checked by `@login_required` and `verify_socket_token`. Needs no cleanup: it expires together with the token. |
+| `email:sent:comment:{comment_id}` | string `"1"` | 1 day | `send_comment_email`, after the SMTP server accepted the mail | Marks a delivered comment email, so a retry or a job queued twice usually sends once (best effort: not written when Redis is down at that moment). The TTL is far longer than the retry window (about 100 s); it expires by itself. Not written when delivery fails or is refused for good. |
+| `email:sent:role-decision:{request_id}` | string `"1"` | 1 day | `send_role_decision_email`, after the SMTP server accepted the mail | Same for the role decision email (REQ-18). |
 
 `email_hash` = hex HMAC-SHA256 of the trimmed, lower-cased email, keyed with a key derived from `JWT_SECRET_KEY`, so key names
 (and `redis-cli`) do not show emails and cannot be matched against a list of known emails without the secret. Changing `JWT_SECRET_KEY` changes every hash, so running counters and locks start over (the same change also logs everyone out).
