@@ -617,7 +617,10 @@ def get_followed_trails() -> list[FollowedTrail]:
     """
 ```
 
-**Stub:** returns `[]` and logs at DEBUG.
+**Implemented (T-2.11).** One query over `follows` joined with `trails`, grouped by trail and ordered by `trail_id`. Coordinates
+are the stored `float` values, not rounded; `follower_count` is exact. The function lives in `app/activity/follows.py` and
+is re-exported by `app.activity.services`, so `from app.activity.services import get_followed_trails` keeps working.
+`notify_followers` is also called by C3 for every new traversal log (api/activity.md), so it is ready for C4's storm worker.
 
 ### React components — `client/src/features/activity/`
 

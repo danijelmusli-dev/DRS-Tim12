@@ -1,7 +1,9 @@
 # API: activity (traversal log, record, following, author profile)
 
 > **Status:** the traversal log and the record (everything down to "DELETE `/api/logs/{log_id}`") are **IMPLEMENTED in
-> T-2.10**. The follow and author-profile endpoints below the second horizontal rule are still **DRAFT** (T-2.11, T-3.4).
+> T-2.10**, following a trail (the four `follow` endpoints and `GET /api/follows/me`) and the notification for a new
+> traversal are **IMPLEMENTED in T-2.11**. Only the author profile (`GET /api/authors/{author_id}`) is still **DRAFT**
+> (T-3.4).
 > Owner: C3 Nikola. Blueprint `engine/app/activity/`. Envelope, errors, status codes and pagination follow
 > `conventions.md` (§2 – §4); only module-specific details are written here.
 > Every endpoint requires `Authorization: Bearer <token>` (`@login_required`, C1). A missing, invalid, expired or
@@ -52,9 +54,14 @@ The API takes hours and minutes (REQ-28 "sati i minuti") and stores minutes (`du
   A tie with an existing record is not a new record (the earlier log wins).
 - Side effects, after commit: `emit_to_trail(trail_id, "trail.log.created", ...)` (payload of `websocket-events.md` §5.3,
   `occurred_at` is the log's `created_at`). A failing emit, or a failing record check, is logged and never fails the
-  request (the log is already saved, so the client must not send it again). `notify_followers(trail_id, TRAIL_LOG, ...,
-  event_key="trail_log:{log_id}", exclude_user_id=<author of the log>)` is added in **T-2.11**, together with the follow
-  endpoints; until then no notification is created.
+  request (the log is already saved, so the client must not send it again).
+- Side effect, after commit (T-2.11): `notify_followers(trail_id, TRAIL_LOG, message, event_key="trail_log:{log_id}",
+  payload, log_id, exclude_user_id=<author of the log>)`: every follower except the one who logged the traversal gets one
+  stored notification and one `notification.created` event (REQ-34, REQ-48), also when offline. The text is
+  `Novi prelazak staze „{trail}“: {first_name} {last_name}, {h} h {m} min.` (at most 500 characters, shortened if a name
+  is ever too long); `payload` is `{ trail_name, log_id, logged_by: { id, first_name, last_name }, duration_min }`.
+  Editing or deleting a log sends no notification. The emit and the notification are independent: if one fails the
+  other still runs, and the request is still `201`.
 
 | Status | Code | When |
 |---|---|---|
@@ -134,16 +141,20 @@ image"; an empty text field `image=` is `422`. In `multipart/form-data` the form
 
 ## PUT `/api/trails/{trail_id}/follow`: follow a trail
 
-- Auth: logged in. REQ-33. Idempotent: following an already followed trail returns the same result.
+- Auth: logged in; every role, the trail's author included (decision K1). REQ-33. Idempotent: following an already
+  followed trail returns the same result and keeps the first `followed_at`. Stored with `INSERT ... ON CONFLICT DO NOTHING`,
+  so parallel requests leave one row and never fail.
 - Response `200`: `{ "data": { "trail_id": 42, "is_following": true, "follower_count": 5 } }`.
-- Errors: `404 NOT_FOUND` (trail).
+- Errors: `404 NOT_FOUND` (trail, also an id above 2^31 - 1; also a trail deleted while the request runs).
+  `401` if the account was deleted while the request runs.
 
 ## DELETE `/api/trails/{trail_id}/follow`: stop following
 
 - Auth: logged in. REQ-33. Idempotent. Response `200`: `{ "data": { "trail_id": 42, "is_following": false, "follower_count": 4 } }`.
 - Errors: `404 NOT_FOUND` (trail).
 
-> OPEN: `200` with a body instead of `204` so `<FollowButton>` gets the new count without a second request.
+> RESOLVED (T-2.11): `200` with a body instead of `204`, so `<FollowButton>` gets the new count without a second request.
+> Only the number of followers is returned, never who they are.
 
 ## GET `/api/trails/{trail_id}/follow`: my follow state
 
@@ -152,7 +163,7 @@ image"; an empty text field `image=` is `422`. In `multipart/form-data` the form
 
 ## GET `/api/follows/me`: trails I follow
 
-- Auth: logged in. REQ-33. Paginated, newest follow first.
+- Auth: logged in. REQ-33. Paginated, newest follow first (`created_at DESC, trail_id DESC`, so the order is stable).
 - Response `200`:
 
 ```json
@@ -162,8 +173,8 @@ image"; an empty text field `image=` is `422`. In `multipart/form-data` the form
 }
 ```
 
-> OPEN: Plan rada used `/users/me/follows`; `/users/` is C1's blueprint, so C3 uses `/api/follows/me` to avoid editing
-> another module's routes.
+> RESOLVED (T-2.11): Plan rada used `/users/me/follows`; `/users/` is C1's blueprint, so C3 uses `/api/follows/me` to avoid
+> editing another module's routes.
 
 ---
 
