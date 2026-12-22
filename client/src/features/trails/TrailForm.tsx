@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { useLocation, useNavigate } from 'react-router';
 import { ErrorMessage, Field, TextField } from '../../shared/components';
@@ -78,6 +78,10 @@ export function TrailForm({ trail, massifs }: TrailFormProps) {
   const location = useLocation();
   const flash = (location.state as { notice?: string } | null)?.notice ?? null;
   const [formError, setFormError] = useState<string | null>(flash);
+  // The notice is shown once: a reload of the page must not bring it back.
+  useEffect(() => {
+    if (location.state !== null) void navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
   const [imageError, setImageError] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);

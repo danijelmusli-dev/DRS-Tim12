@@ -31,7 +31,7 @@ const MESSAGES = {
 /** Control characters except line breaks and tabs (equipment and sections are multi-line). */
 const SINGLE_LINE_FORBIDDEN = /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u;
 const MULTI_LINE_FORBIDDEN = /[^\P{Cc}\n\t]|[\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u;
-const NUMBER_PATTERN = /^[+-]?\d+(?:[.,]\d+)?$/;
+const NUMBER_PATTERN = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
 
 function lengthOf(value: string): number {
   return [...value].length;
@@ -77,7 +77,7 @@ function numberField({ min, max, integer = false, decimals, exclusiveMin = false
       (value) =>
         decimals === undefined ||
         !NUMBER_PATTERN.test(value) ||
-        (value.split(/[.,]/)[1] ?? '').length <= decimals,
+        (value.split(/[.,]/)[1] ?? '').replace(/0+$/, '').length <= decimals,
       `Najviše ${decimals ?? 0} decimale.`,
     )
     .transform((value) => Number(value.replace(',', '.')))
@@ -137,16 +137,21 @@ export const EMPTY_FORM: TrailFormInput = {
   tags: [],
 };
 
+/** `String(n)` without the exponent form (`1e-7`), which the number fields would refuse. */
+function plain(value: number): string {
+  return /e/i.test(String(value)) ? value.toFixed(12).replace(/\.?0+$/, '') : String(value);
+}
+
 export function toFormValues(trail: Trail): TrailFormInput {
   return {
     name: trail.name,
     massif_id: String(trail.massif.id),
     trail_type: trail.trail_type,
-    length_km: String(trail.length_km),
+    length_km: plain(trail.length_km),
     ascent_m: String(trail.ascent_m),
     peak_elevation_m: String(trail.peak_elevation_m),
-    peak_lat: String(trail.peak_lat),
-    peak_lon: String(trail.peak_lon),
+    peak_lat: plain(trail.peak_lat),
+    peak_lon: plain(trail.peak_lon),
     season: trail.season,
     start_time_of_day: trail.start_time_of_day,
     duration_min: String(trail.duration_min),

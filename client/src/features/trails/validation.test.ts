@@ -93,6 +93,11 @@ describe('trailSchema', () => {
     ['duration_min', '43200'],
     ['group_size', '1'],
     ['name', 'abc'],
+    ['length_km', '1.100'],
+    ['length_km', '5.'],
+    ['length_km', '.5'],
+    ['peak_lat', '.5'],
+    ['peak_lat', '-.25'],
   ])('accepts %s = %j', (field, value) => {
     expect(problems({ [field]: value })).toEqual({});
   });
@@ -110,6 +115,13 @@ describe('trailSchema', () => {
       'Nisu dozvoljeni kontrolni znakovi.',
     );
     expect(problems({ sections: [{ description: 'a\nb' }] })).toEqual({});
+  });
+
+  it('shows a stored number without an exponent, so the edit form accepts it again', () => {
+    const tiny = toFormValues({ ...trail, peak_lat: 1e-7, peak_lon: -2.5e-9 });
+    expect(tiny.peak_lat).toBe('0.0000001');
+    expect(tiny.peak_lon).toBe('-0.0000000025');
+    expect(trailSchema.safeParse({ ...valid, ...tiny }).success).toBe(true);
   });
 
   it('refuses an unknown choice', () => {

@@ -5,6 +5,7 @@ import { ApiError } from '../../app/api/errors';
 import { hiker, renderAt } from '../auth/testUtils';
 import type { User } from '../auth/types';
 import { TrailListPage } from './TrailListPage';
+import { parseQuery } from './helpers';
 import { massifs, pageOf, summary } from './testData';
 import { listMassifs, listTrails } from './trailsApi';
 
@@ -176,5 +177,57 @@ describe('TrailListPage', () => {
     vi.mocked(listTrails).mockReturnValue(new Promise(() => undefined));
     open();
     expect(screen.getByRole('status')).toHaveTextContent('Učitavanje');
+  });
+
+  it('applies the typed text together with another filter, so the box matches the list', async () => {
+    const router = open();
+    const user = userEvent.setup();
+    await screen.findByText('Jelak');
+    await user.type(screen.getByLabelText('Pretraga po nazivu'), 'midzor');
+    await user.selectOptions(screen.getByLabelText('Težina'), 'hard');
+    await waitFor(() => {
+      expect(lastQuery()).toMatchObject({ q: 'midzor', difficulty: 'hard' });
+    });
+    expect(screen.getByLabelText('Pretraga po nazivu')).toHaveValue('midzor');
+    expect(router.state.location.search).toBe('?q=midzor&difficulty=hard');
+  });
+
+  it('keeps the search box (and its focus) when a search is submitted', async () => {
+    open();
+    const user = userEvent.setup();
+    await screen.findByText('Jelak');
+    const box = screen.getByLabelText('Pretraga po nazivu');
+    await user.type(box, 'jelak{Enter}');
+    await waitFor(() => {
+      expect(lastQuery()?.q).toBe('jelak');
+    });
+    expect(screen.getByLabelText('Pretraga po nazivu')).toBe(box);
+    expect(box).toHaveFocus();
+  });
+
+  it('follows the address when it changes, for instance with the back button', async () => {
+    const router = open('/?q=jelak');
+    await screen.findByText('Jelak');
+    expect(screen.getByLabelText('Pretraga po nazivu')).toHaveValue('jelak');
+    await router.navigate('/?q=midzor');
+    await waitFor(() => {
+      expect(screen.getByLabelText('Pretraga po nazivu')).toHaveValue('midzor');
+    });
+  });
+});
+
+describe('parseQuery', () => {
+  it.each([
+    ['massif_id=2147483648', 'massif_id', ''],
+    ['massif_id=9999999999', 'massif_id', ''],
+    ['massif_id=2147483647', 'massif_id', '2147483647'],
+    ['massif_id=0', 'massif_id', ''],
+    [`q=${'a'.repeat(151)}`, 'q', ''],
+    [`q=${'a'.repeat(150)}`, 'q', 'a'.repeat(150)],
+    ['q=a%00b', 'q', ''],
+    ['q=a%0Ab', 'q', ''],
+    ['q=%20%20jelak%20', 'q', 'jelak'],
+  ])('reads %s', (search, field, expected) => {
+    expect(parseQuery(new URLSearchParams(search))[field as 'q' | 'massif_id']).toBe(expected);
   });
 });

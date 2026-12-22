@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorMessage, Pagination, Spinner } from '../../shared/components';
 import { useAuth } from '../auth/useAuth';
@@ -23,13 +23,21 @@ export function TrailListPage() {
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => parseQuery(params), [params]);
   const queryKey = JSON.stringify(query);
+  // The text in the search box; it follows the address when that changes (back button) and is applied
+  // together with any other filter the user changes, so the box never shows text the list is not using.
+  const [draft, setDraft] = useState(query.q);
+  const [shownQ, setShownQ] = useState(query.q);
+  if (shownQ !== query.q) {
+    setShownQ(query.q);
+    setDraft(query.q);
+  }
 
   const loadTrails = useCallback((signal: AbortSignal) => listTrails(query, signal), [query]);
   const trails = useLoad(`trails:${queryKey}`, loadTrails);
   const massifs = useLoad('massifs', listMassifs);
 
   const change = (changes: Partial<TrailQuery>) => {
-    const next = { ...query, ...changes };
+    const next = { ...query, q: draft, ...changes };
     const search = new URLSearchParams();
     if (next.q.trim()) search.set('q', next.q.trim());
     if (next.massif_id) search.set('massif_id', next.massif_id);
@@ -50,17 +58,22 @@ export function TrailListPage() {
       <form
         className="trail-filters"
         role="search"
-        // The key refreshes the field when the address changes (back button, "reset").
-        key={query.q}
         onSubmit={(event) => {
           event.preventDefault();
-          const value = new FormData(event.currentTarget).get('q');
-          change({ q: typeof value === 'string' ? value : '', page: 1 });
+          change({ page: 1 });
         }}
       >
         <label>
           Pretraga po nazivu
-          <input type="search" name="q" defaultValue={query.q} maxLength={150} />
+          <input
+            type="search"
+            name="q"
+            value={draft}
+            maxLength={150}
+            onChange={(event) => {
+              setDraft(event.target.value);
+            }}
+          />
         </label>
         <button type="submit">Pretraži</button>
         <label>

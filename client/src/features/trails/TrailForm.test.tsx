@@ -210,6 +210,20 @@ describe('new trail form', () => {
     expect(createTrail).toHaveBeenCalledOnce();
   });
 
+  it('creates the trail only once when the button is pressed twice', async () => {
+    vi.mocked(createTrail).mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve({ ...trail, id: 21 }), 50)),
+    );
+    await open();
+    await fillValidForm();
+    const button = screen.getByRole('button', { name: 'Objavi stazu' });
+    const user = userEvent.setup();
+    await user.dblClick(button);
+    await waitFor(() => {
+      expect(createTrail).toHaveBeenCalledOnce();
+    });
+  });
+
   it('shows the field errors of the server under the fields', async () => {
     vi.mocked(createTrail).mockRejectedValue(
       new ApiError(422, 'VALIDATION_ERROR', 'Neispravni podaci.', {
