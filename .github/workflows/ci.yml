@@ -1,5 +1,6 @@
 # CI for every pull request into main and every push to main (T-0.5, owner C4).
-# Job names are the required status checks of the branch protection (T-0.2): backend, client, docker, attribution.
+# Job names are required status checks of the branch protection (T-0.2): backend, client, docker.
+# The fourth required check, attribution, is in attribution.yml (it also runs when the PR text is edited).
 name: CI
 
 on:
@@ -128,21 +129,3 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose down -v
-
-  attribution:
-    name: attribution
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: No AI credited in commits, PR title or description (CLAUDE.md §8)
-        env:
-          # Through env, never inlined in the script: the text is user input.
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: sh .github/scripts/check-attribution.sh "$BASE_SHA" "$HEAD_SHA"
