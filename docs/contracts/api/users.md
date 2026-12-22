@@ -53,7 +53,8 @@ and `reviewed_by` (admin id or `null`).
 
 - Auth: role `hiker`. Body: none. Response `201`: `{ "data": { "request": { ... } } }`.
 - Emits `role_request.created` to `admins` after commit (`websocket-events.md` §5.1).
-- A rejected request does not block a new one; a pending one does.
+- A rejected request does not block a new one; a pending one does. Two requests at the same moment: the partial unique
+  index `uq_role_requests_user_pending` lets one through and the other gets `409`.
 
 | Status | Code | When |
 |---|---|---|
@@ -70,6 +71,8 @@ and `reviewed_by` (admin id or `null`).
 
 - Query: `page`, `per_page`, `role` (`hiker` / `author` / `admin`), `q` (case-insensitive part of first name, last name or
   email), `sort` (`created_at`, `-created_at` default, `last_name`, `-last_name`).
+- `q` is trimmed and at most 100 characters; a blank `q` is no filter; `%` and `_` match themselves. Rows with the same
+  sort value are ordered by `id` (same direction), so pages never repeat or skip a user.
 - Response `200`: paginated list of user objects.
 - `422 VALIDATION_ERROR` for an invalid query value.
 
@@ -79,7 +82,8 @@ and `reviewed_by` (admin id or `null`).
   comments, favorites, follows, notifications, author requests, images. After the commit C1 calls
   `invalidate_trail_caches()` (C2) and `disconnect_user(user_id)` (C3, if the team agrees, see `websocket-events.md` §4);
   if C2 or C3 decline, the call is skipped. An admin deleting another admin is allowed; the last admin cannot be deleted
-  (`403`).
+  (`403`). The service locks the admin rows first, so when two admins delete each other at the same moment the second
+  is no longer an admin when its turn comes and gets `403`.
 - The deleted user's token stops working at once (the user is loaded from the database on every request).
 
 | Status | Code | When |
@@ -94,12 +98,14 @@ and `reviewed_by` (admin id or `null`).
 
 ### POST `/api/admin/role-requests/{request_id}/approve`: approve (REQ-17)
 
-- Body: none. The user's role becomes `author`. Response `200`: `{ "data": { "request": { ... } } }`.
+- Body: none (any body is ignored). The user's role becomes `author` (only if it is still `hiker`; an account that became
+  `admin` meanwhile keeps its role). Response `200`: `{ "data": { "request": { ... } } }` (admin view).
 - After commit: `role_request.reviewed` to `user:{id}` and `admins`; the email job `send_role_decision_email` is queued (REQ-18).
 
 ### POST `/api/admin/role-requests/{request_id}/reject`: reject (REQ-17)
 
-- Body: `{ "reason": "Profile is incomplete." }`; `reason` required, trimmed, 1–500 characters.
+- Body: `{ "reason": "Profile is incomplete." }`; `reason` required, trimmed, 1–500 characters, no control characters
+  (one line); unknown fields are `422`.
 - Response `200`: `{ "data": { "request": { ... } } }`. Same after-commit effects as approve.
 
 | Status | Code | When |

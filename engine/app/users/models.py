@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Final
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, String, func, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.auth.types import ROLES
 from app.extensions import Base
@@ -12,6 +12,7 @@ from app.extensions import Base
 GENDERS: Final = ("male", "female", "other")
 DEFAULT_ROLE: Final = "hiker"
 REQUEST_STATUSES: Final = ("pending", "approved", "rejected")
+MAX_ID: Final = 2**31 - 1  # ids are 32-bit INTEGER identity columns; a larger number cannot exist
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -65,6 +66,10 @@ class RoleRequest(Base):
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # ORM only (no column): the requester, for the admin list. ``lazy="raise"`` forces an explicit ``joinedload``, so a
+    # list can never fall into one query per row.
+    user: Mapped[User] = relationship(foreign_keys=[user_id], lazy="raise")
 
 
 Index("ix_users_role_created_at", User.role, User.created_at.desc())
