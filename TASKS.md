@@ -195,7 +195,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** filter `difficulty=hard` vraća samo zahtevne; `meta.total` tačan; `per_page=500` → 422 (`conventions.md` §4, zajednički helper).
 
 ### T-1.7 · Frontend staza
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.7-trail-ui` · **Status:** todo
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.7-trail-ui` · **Status:** review
 - **REQ:** REQ-23, REQ-24, REQ-25, REQ-69
 - **Opis:** lista sa filterima, stranica detalja, forma za kreiranje i izmenu sa validacijom, mesto za `<WeatherWidget>`, `<TrailLogs>`, `<FollowButton>`.
 - **Zavisnosti:** blokiran od T-0.6, T-1.5, T-1.6.
