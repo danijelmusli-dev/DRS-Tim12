@@ -26,6 +26,15 @@ class TrailSocial:
 
 
 @dataclass(frozen=True, slots=True)
+class TrailCounts:
+    """Ratings and favorites of one trail, the same for every viewer (list pages)."""
+
+    avg_rating: float | None  # None when the trail has no ratings
+    rating_count: int
+    favorites_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class TrailSummary:
     id: int
     name: str

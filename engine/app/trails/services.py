@@ -5,15 +5,20 @@ C1's ``upload_image`` / ``delete_image``; an image is removed only after the row
 """
 
 import logging
+from dataclasses import dataclass
+from typing import Final
 
 from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 from werkzeug.datastructures import FileStorage
 
 from app.common.errors import Forbidden, NotFound, ValidationFailed
+from app.common.pagination import PageMeta, PageParams, SortSpec, paginate
 from app.extensions import db
 from app.social import services as social_services
+from app.social.types import TrailCounts
 from app.trails.models import Massif, Tag, Trail, TrailSection
-from app.trails.schemas import TrailInput
+from app.trails.schemas import TrailFilters, TrailInput
 from app.trails.types import TagCode
 from app.uploads.services import delete_image, upload_image
 from app.users.models import User
@@ -35,6 +40,50 @@ def get_trail(trail_id: int) -> Trail:
     if trail is None:
         raise NotFound("Trail not found.")
     return trail
+
+
+LIST_SORT_FIELDS: Final = ("name", "created_at")
+DEFAULT_LIST_SORT: Final = "-created_at"
+LIKE_ESCAPE: Final = "\\"
+
+
+@dataclass(frozen=True, slots=True)
+class TrailListRow:
+    trail: Trail
+    author: User
+    counts: TrailCounts
+
+
+def _like_pattern(text: str) -> str:
+    """``text`` as a "contains" pattern in which ``%``, ``_`` and ``\\`` match themselves."""
+    escaped = text.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2).replace("%", f"{LIKE_ESCAPE}%").replace("_", f"{LIKE_ESCAPE}_")
+    return f"%{escaped}%"
+
+
+def list_trails(filters: TrailFilters, sort: SortSpec, params: PageParams) -> tuple[list[TrailListRow], PageMeta]:
+    """One page of trails matching all filters (AND), with their authors and rating counts (REQ-23).
+
+    The id is the last sort key, in the same direction, so trails with equal names or times keep a stable order and
+    no page repeats or skips a trail.
+    """
+    statement = db.select(Trail).options(joinedload(Trail.massif))
+    if filters.q is not None:
+        statement = statement.where(Trail.name.ilike(_like_pattern(filters.q), escape=LIKE_ESCAPE))
+    if filters.massif_id is not None:
+        statement = statement.where(Trail.massif_id == filters.massif_id)
+    if filters.difficulty is not None:
+        statement = statement.where(Trail.difficulty == filters.difficulty)
+    if filters.trail_type is not None:
+        statement = statement.where(Trail.trail_type == filters.trail_type)
+    column = Trail.name if sort.field == "name" else Trail.created_at
+    ordering = (column.desc(), Trail.id.desc()) if sort.descending else (column.asc(), Trail.id.asc())
+    trails, meta = paginate(statement.order_by(*ordering), params)
+    authors = {
+        user.id: user
+        for user in db.session.scalars(db.select(User).where(User.id.in_({trail.author_id for trail in trails})))
+    }
+    counts = social_services.get_trail_counts([trail.id for trail in trails])
+    return [TrailListRow(trail, authors[trail.author_id], counts[trail.id]) for trail in trails], meta
 
 
 def get_owned_trail(trail_id: int, author_id: int, *, lock: bool = False) -> Trail:

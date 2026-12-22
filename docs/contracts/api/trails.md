@@ -100,6 +100,8 @@ Unknown fields give `422`. `author_id` always comes from the token, never from t
 - Query: `q` (case-insensitive part of the name, ≤ 150), `massif_id`, `difficulty`, `trail_type`,
   `sort` = `name`, `-name`, `created_at`, `-created_at` (default), `page`, `per_page`. Filters are combined with AND.
 - `%`, `_` and `\` in `q` are matched literally (escaped in `ILIKE`).
+- `q` is trimmed; an empty `q` is no filter. `q` and the filters are checked like the trail input (control characters in `q` give `422`).
+- A page past the last one is `200` with `data: []` and the real `meta.total`. Summary fields: see "Trail summary" above (ratings and favorites are counted per trail, the same for every viewer).
 - Trails with an equal sort value are ordered by `id` in the same direction, so pages never repeat or skip rows.
 - Response `200`: `{ "data": [ <trail summary> ], "meta": { ... } }`.
 - Errors: `422 VALIDATION_ERROR` (unknown filter value or sort; bad `page` or `per_page`, including `per_page`

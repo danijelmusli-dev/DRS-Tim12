@@ -5,13 +5,14 @@ nor Redis. ``get_trail_social`` and ``get_comment_image_urls`` are used by the t
 """
 
 import logging
+from collections.abc import Collection
 from typing import Final
 
 from sqlalchemy import func
 
 from app.extensions import db
 from app.social.models import Comment, Favorite, Rating
-from app.social.types import AuthorStats, TopAuthor, TrailSocial
+from app.social.types import AuthorStats, TopAuthor, TrailCounts, TrailSocial
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +96,34 @@ def get_trail_social(trail_id: int, user_id: int) -> TrailSocial:
         my_rating=my_rating,
         is_favorite=is_favorite,
     )
+
+
+def get_trail_counts(trail_ids: Collection[int]) -> dict[int, TrailCounts]:
+    """Average rating (2 decimals) and counts for many trails with two queries; every id is in the result."""
+    ids = list(trail_ids)
+    ratings = {
+        trail_id: (None if average is None else float(average), count)
+        for trail_id, average, count in db.session.execute(
+            db.select(Rating.trail_id, func.round(func.avg(Rating.value), 2), func.count())
+            .where(Rating.trail_id.in_(ids))
+            .group_by(Rating.trail_id)
+        )
+    }
+    favorites = dict(
+        db.session.execute(
+            db.select(Favorite.trail_id, func.count()).where(Favorite.trail_id.in_(ids)).group_by(Favorite.trail_id)
+        )
+        .tuples()
+        .all()  # a list: dict() of a Result itself would read it as a mapping (it has keys())
+    )
+    return {
+        trail_id: TrailCounts(
+            avg_rating=ratings.get(trail_id, (None, 0))[0],
+            rating_count=ratings.get(trail_id, (None, 0))[1],
+            favorites_count=favorites.get(trail_id, 0),
+        )
+        for trail_id in ids
+    }
 
 
 def get_comment_image_urls(trail_id: int) -> list[str]:
