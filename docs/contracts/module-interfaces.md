@@ -164,6 +164,23 @@ def enqueue_comment_email(comment_id: int) -> None:
 
 **Stub:** validates the id, logs `INFO email stub: comment email for comment=<id>`, returns `None`.
 
+### `enqueue_role_decision_email` — `engine/app/email/services.py` (C1 internal)
+
+```python
+def enqueue_role_decision_email(request_id: int) -> None:
+    """Queue the email telling the requester the admin's decision on an author request (REQ-18).
+
+    C1's ``users`` module calls it after the decision is committed; the HTTP answer never waits for the email. The job
+    (``send_role_decision_email``, T-2.3) loads the request itself. Same retries and error handling as
+    ``enqueue_comment_email``.
+
+    Raises:
+        ValueError: ``request_id`` is not a positive integer.
+    """
+```
+
+**Stub (T-2.2):** validates the id, logs `INFO email stub: role decision email for request=<id>`, returns `None`.
+
 ### Answers to C3's "expected" rows (C1 confirms)
 
 | Row | Answer |

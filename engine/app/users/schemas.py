@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any, Final
 
-from marshmallow import RAISE, Schema, ValidationError, fields, post_load, validate, validates_schema
+from marshmallow import EXCLUDE, RAISE, Schema, ValidationError, fields, post_load, validate, validates_schema
 
+from app.auth.types import ROLES
 from app.users.fields import EmailField, TrimmedString, no_control_characters
-from app.users.models import GENDERS, User
+from app.users.models import ALL_STATUSES, GENDERS, PENDING, REQUEST_STATUSES, RoleRequest, User
+from app.users.timestamps import format_timestamp
 
 NAME_MAX_LENGTH: Final = 50
 COUNTRY_MAX_LENGTH: Final = 100
@@ -17,8 +19,9 @@ STREET_NUMBER_MAX_LENGTH: Final = 20
 PASSWORD_MIN_LENGTH: Final = 8
 PASSWORD_MAX_LENGTH: Final = 128
 EARLIEST_BIRTH_DATE: Final = date(1900, 1, 1)
-TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 BIRTH_DATE_PATTERN: Final = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat also takes 19940517
+REJECTION_REASON_MAX_LENGTH: Final = 500
+SEARCH_MAX_LENGTH: Final = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,7 +130,7 @@ class ProfileUpdateSchema(_UserFieldsSchema):
 
 
 def _timestamp(user: User) -> str:
-    return user.created_at.astimezone(UTC).strftime(TIMESTAMP_FORMAT)
+    return format_timestamp(user.created_at)
 
 
 class UserSchema(Schema):
@@ -145,3 +148,89 @@ class UserSchema(Schema):
     role = fields.String()
     avatar_url = fields.String(allow_none=True)
     created_at = fields.Function(serialize=_timestamp)
+
+
+def _reviewed_at(request: RoleRequest) -> str | None:
+    return None if request.reviewed_at is None else format_timestamp(request.reviewed_at)
+
+
+def _created_at(request: RoleRequest) -> str:
+    return format_timestamp(request.created_at)
+
+
+class RoleRequestSchema(Schema):
+    """The author request object of ``api/users.md``, as its requester sees it."""
+
+    id = fields.Integer()
+    status = fields.String()
+    rejection_reason = fields.String(allow_none=True)
+    created_at = fields.Function(serialize=_created_at)
+    reviewed_at = fields.Function(serialize=_reviewed_at)
+
+
+class RequesterSchema(Schema):
+    """The requester inside the admin view of an author request."""
+
+    id = fields.Integer()
+    first_name = fields.String()
+    last_name = fields.String()
+    email = fields.String()
+
+
+class AdminRoleRequestSchema(RoleRequestSchema):
+    """The admin view: adds the requester and the id of the admin who decided (``null`` while pending)."""
+
+    user = fields.Nested(RequesterSchema)
+    reviewed_by = fields.Integer(allow_none=True)
+
+
+class RejectionSchema(Schema):
+    """Body of ``POST /api/admin/role-requests/{id}/reject``: the reason is required (REQ-17)."""
+
+    class Meta:
+        unknown = RAISE
+
+    reason = TrimmedString(
+        required=True, validate=[validate.Length(min=1, max=REJECTION_REASON_MAX_LENGTH), no_control_characters]
+    )
+
+    @post_load
+    def to_reason(self, data: dict[str, Any], **_kwargs: Any) -> str:
+        reason: str = data["reason"]
+        return reason
+
+
+@dataclass(frozen=True, slots=True)
+class UserFilter:
+    """Filters of the admin user list; ``None`` means no filter."""
+
+    role: str | None = None
+    search: str | None = None
+
+
+class UserListQuerySchema(Schema):
+    """``role`` and ``q`` of ``GET /api/users``. Pagination and ``sort`` are read by the shared helpers."""
+
+    class Meta:
+        unknown = EXCLUDE
+
+    role = fields.String(validate=validate.OneOf(ROLES))
+    q = TrimmedString(validate=[validate.Length(max=SEARCH_MAX_LENGTH), no_control_characters])
+
+    @post_load
+    def to_filter(self, data: dict[str, Any], **_kwargs: Any) -> UserFilter:
+        return UserFilter(role=data.get("role"), search=data.get("q") or None)  # a blank ``q`` is no filter
+
+
+class RoleRequestListQuerySchema(Schema):
+    """``status`` of ``GET /api/admin/role-requests``: one status or ``all`` (default ``pending``)."""
+
+    class Meta:
+        unknown = EXCLUDE
+
+    status = fields.String(load_default=PENDING, validate=validate.OneOf((*REQUEST_STATUSES, ALL_STATUSES)))
+
+    @post_load
+    def to_status(self, data: dict[str, Any], **_kwargs: Any) -> str:
+        status: str = data["status"]
+        return status
