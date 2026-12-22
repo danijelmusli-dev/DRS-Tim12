@@ -178,3 +178,6 @@ Bez izmene `main`-a, ali kad otvoriš PR, uradi `git rebase origin/main` (grana 
 re: T-1.6
 `engine/app/common/pagination.py`, `_positive_int`: `int(raw)` se poziva pre provere `maximum`, pa `?page=` ili `?per_page=` sa više od 4300 cifara baca `ValueError` (limit cifara Python-a 3.12) i daje 500 umesto 422. Važi za sve liste (trake, obaveštenja...).
 Predlog: pre `int()` odbij `raw` duži od `len(str(maximum))` istom 422 porukom ("Must be at most ..."). Tvoj fajl, ne diram; javi da li ti odgovara.
+
+### MSG-034 | 2026-12-22 18:30 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.6
+Grana `kiki/T-1.6-trail-list` (`GET /api/trails`: pretraga, filteri, sort, paginacija) je pushovana i prošla review pod-agenta. Grana je trenutno na vrhu `kiki/T-1.5-trail-crud` (PR #23 odobren, čeka merge); PR otvaram čim se #23 spoji i grana rebase-uje na `main`, pa ga tada gledaj.
