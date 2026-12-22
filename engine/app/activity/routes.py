@@ -1,15 +1,23 @@
-"""Routes of the activity module: traversal log and trail record (api/activity.md). Owner: C3 Nikola.
+"""Routes of the activity module: traversal log, trail record and following (api/activity.md). Owner: C3 Nikola.
 
-Routes check access, validate the request and call a service (CLAUDE.md §6). The follow and author-profile routes are
-added in T-2.11 and T-3.4. The order of checks is: token (401), existence (404), ownership (403), input (400 / 422).
+Routes check access, validate the request and call a service (CLAUDE.md §6). The author-profile route is added in T-3.4.
+The order of checks is: token (401), existence (404), ownership (403), input (400 / 422).
 """
 
 from typing import Any, Final
 
 from flask import Blueprint, Response, jsonify, request
 
-from app.activity import services  # also imports the models, so their tables are on db.metadata for Alembic
-from app.activity.schemas import MAX_DATABASE_ID, LogCreateSchema, LogUpdateSchema, serialize_log
+from app.activity import follows, services  # also imports the models, so their tables are on db.metadata for Alembic
+from app.activity.references import ensure_trail_exists
+from app.activity.schemas import (
+    MAX_DATABASE_ID,
+    LogCreateSchema,
+    LogUpdateSchema,
+    serialize_follow,
+    serialize_followed,
+    serialize_log,
+)
 from app.auth.decorators import get_current_user, login_required
 from app.common.errors import BadRequest, ValidationFailed
 from app.common.pagination import parse_page_params
@@ -66,7 +74,7 @@ def _trail_id_filter() -> int | None:
 @login_required
 def create_log(trail_id: int) -> tuple[Response, int]:
     """Log a traversal of a trail (REQ-28)."""
-    services.ensure_trail_exists(trail_id)  # 404 comes before field errors
+    ensure_trail_exists(trail_id)  # 404 comes before field errors
     data = LogCreateSchema().load(_payload())
     created = services.create_log(get_current_user().id, trail_id, data)
     body = {"data": serialize_log(created.entry), "meta": {"is_new_record": created.is_new_record}}
@@ -119,3 +127,31 @@ def update_log(log_id: int) -> tuple[Response, int]:
 def delete_log(log_id: int) -> tuple[str, int]:
     services.delete_log(log_id, get_current_user().id)
     return no_content()
+
+
+@bp.put(f"/trails/{TRAIL_ID}/follow")
+@login_required
+def follow_trail(trail_id: int) -> tuple[Response, int]:
+    """Follow a trail (REQ-33). Idempotent; every logged-in user may, the trail's author too."""
+    return success(serialize_follow(follows.follow_trail(get_current_user().id, trail_id)))
+
+
+@bp.delete(f"/trails/{TRAIL_ID}/follow")
+@login_required
+def unfollow_trail(trail_id: int) -> tuple[Response, int]:
+    """Stop following a trail (REQ-33). Idempotent."""
+    return success(serialize_follow(follows.unfollow_trail(get_current_user().id, trail_id)))
+
+
+@bp.get(f"/trails/{TRAIL_ID}/follow")
+@login_required
+def get_follow_state(trail_id: int) -> tuple[Response, int]:
+    return success(serialize_follow(follows.get_follow_state(get_current_user().id, trail_id)))
+
+
+@bp.get("/follows/me")
+@login_required
+def list_my_follows() -> tuple[Response, int]:
+    """The trails the user follows, the newest follow first (REQ-33)."""
+    entries, meta = follows.list_followed_by(get_current_user().id, parse_page_params(request.args))
+    return success_list([serialize_followed(entry) for entry in entries], meta)
