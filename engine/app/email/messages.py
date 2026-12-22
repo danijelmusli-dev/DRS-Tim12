@@ -6,7 +6,7 @@ client (Serbian).
 
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr
+from email.utils import formataddr, formatdate, make_msgid
 
 from app.config import MailSettings
 
@@ -65,5 +65,9 @@ def build_message(settings: MailSettings, recipient: str, content: EmailContent)
     message["From"] = formataddr((PLATFORM_NAME, settings.sender))
     message["To"] = recipient
     message["Subject"] = content.subject
-    message.set_content(content.body)
+    message["Date"] = formatdate(localtime=False)
+    message["Message-ID"] = make_msgid(domain=settings.sender.rpartition("@")[2])
+    message["Auto-Submitted"] = "auto-generated"  # RFC 3834: no auto-replies, no vacation answers
+    # Quoted-printable keeps every byte ASCII: a relay without 8BITMIME cannot damage the Serbian letters.
+    message.set_content(content.body, cte="quoted-printable")
     return message

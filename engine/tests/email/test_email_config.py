@@ -38,11 +38,18 @@ def test_defaults_apply_once_the_host_is_set(unit_env: dict[str, str]) -> None:
     assert settings.to_flask_config()["MAIL_ENABLED"] is True
 
 
-def test_the_password_is_not_in_repr_or_in_the_flask_config(unit_env: dict[str, str]) -> None:
+def test_the_password_is_not_in_the_repr_or_in_to_flask_config(unit_env: dict[str, str]) -> None:
     settings = load_settings({**unit_env, **SMTP})
 
     assert "mail-secret" not in repr(settings)
     assert "mail-secret" not in str(settings.to_flask_config())
+
+
+def test_the_password_is_used_as_given_not_trimmed(unit_env: dict[str, str]) -> None:
+    mail = load_settings({**unit_env, **SMTP, "SMTP_PASSWORD": " pass word "}).mail
+
+    assert mail is not None
+    assert mail.password == " pass word "
 
 
 def test_a_server_without_login_is_allowed(unit_env: dict[str, str]) -> None:
@@ -63,6 +70,9 @@ def test_a_server_without_login_is_allowed(unit_env: dict[str, str]) -> None:
         ({"SMTP_FROM": "a@example.com\nBcc: b@example.com"}, "SMTP_FROM must be an email address"),
         ({"SMTP_PASSWORD": ""}, "SMTP_USERNAME and SMTP_PASSWORD must be set together"),
         ({"SMTP_USERNAME": ""}, "SMTP_USERNAME and SMTP_PASSWORD must be set together"),
+        ({"SMTP_USERNAME": "mailer\u0107"}, "SMTP_USERNAME and SMTP_PASSWORD must contain only ASCII"),
+        ({"SMTP_PASSWORD": "lozinka\u0161"}, "SMTP_USERNAME and SMTP_PASSWORD must contain only ASCII"),
+        ({"SMTP_SECURITY": "none"}, "SMTP_SECURITY=none would send the SMTP login unencrypted"),
         ({"SMTP_PORT": "0"}, "SMTP_PORT must be at least 1"),
         ({"SMTP_PORT": "70000"}, "SMTP_PORT must be at most 65535"),
         ({"SMTP_PORT": "smtp"}, "SMTP_PORT must be a whole number"),

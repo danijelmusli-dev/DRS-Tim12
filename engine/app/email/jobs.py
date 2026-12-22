@@ -13,6 +13,7 @@ import logging
 from typing import Final
 
 from flask import current_app
+from redis.exceptions import RedisError
 from sqlalchemy.orm import aliased
 
 from app.config import MailSettings
@@ -23,7 +24,7 @@ from app.factory import get_settings
 from app.infra.redis import get_redis
 from app.social.models import Comment
 from app.trails.models import Trail
-from app.users.models import PENDING, RoleRequest, User
+from app.users.models import APPROVED, PENDING, RoleRequest, User
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,17 @@ def _deliver(sent_key: str, recipient: str, content: EmailContent) -> None:
     except MailRejectedError as error:
         logger.error("email %s refused for good, not retrying: %s", sent_key, error)  # noqa: TRY400
         return
-    get_redis().set(sent_key, "1", ex=SENT_KEY_TTL_S)
+    _mark_sent(sent_key)
+
+
+def _mark_sent(sent_key: str) -> None:
+    """The mail is out. If Redis cannot record that, raising would make RQ send it a second time."""
+    try:
+        get_redis().set(sent_key, "1", ex=SENT_KEY_TTL_S)
+    except RedisError as error:
+        logger.error(  # noqa: TRY400 (no traceback: it can name the Redis host)
+            "email %s was sent but not marked as sent: %s", sent_key, type(error).__name__
+        )
 
 
 def _already_sent(sent_key: str) -> bool:
@@ -62,12 +73,14 @@ def send_role_decision_email(request_id: int) -> None:
     sent_key = ROLE_DECISION_SENT_KEY.format(request_id)
     if _already_sent(sent_key):
         return
-    row = db.session.execute(
-        db.select(RoleRequest.status, RoleRequest.rejection_reason, User.first_name, User.email)
-        .join(User, User.id == RoleRequest.user_id)
-        .where(RoleRequest.id == request_id)
-    ).one_or_none()
-    db.session.remove()  # no database connection is held while the SMTP server answers
+    try:
+        row = db.session.execute(
+            db.select(RoleRequest.status, RoleRequest.rejection_reason, User.first_name, User.email)
+            .join(User, User.id == RoleRequest.user_id)
+            .where(RoleRequest.id == request_id)
+        ).one_or_none()
+    finally:
+        db.session.remove()  # no database connection is held while the SMTP server answers
     if row is None:
         logger.warning("role decision email: request %d does not exist (any more)", request_id)
         return
@@ -75,7 +88,7 @@ def send_role_decision_email(request_id: int) -> None:
         logger.warning("role decision email: request %d is not decided yet", request_id)
         return
     content = role_decision_content(
-        first_name=row.first_name, approved=row.status == "approved", reason=row.rejection_reason
+        first_name=row.first_name, approved=row.status == APPROVED, reason=row.rejection_reason
     )
     _deliver(sent_key, row.email, content)
 

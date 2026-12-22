@@ -106,4 +106,20 @@ def test_non_ascii_text_survives_encoding() -> None:
 
     assert message["Subject"] == "Zahtev je odobren šđčćž"
     assert message.get_content().strip() == "Čestitamo!"
-    assert message.as_bytes()  # serialises (the SMTP library does this)
+    assert message["Content-Transfer-Encoding"] == "quoted-printable"
+    assert message.as_bytes().isascii()  # a relay without 8BITMIME cannot damage the letters
+
+
+def test_the_message_has_the_headers_mail_servers_expect() -> None:
+    message = build_message(MAIL, "ana@example.com", EmailContent("Naslov", "Telo\n"))
+
+    assert message["Date"]
+    assert str(message["Message-ID"]).endswith("@example.com>")  # the sender's domain, not the worker's host name
+    assert message["Auto-Submitted"] == "auto-generated"  # no auto-replies
+
+
+def test_every_message_gets_its_own_message_id() -> None:
+    first = build_message(MAIL, "ana@example.com", EmailContent("A", "a\n"))
+    second = build_message(MAIL, "ana@example.com", EmailContent("A", "a\n"))
+
+    assert first["Message-ID"] != second["Message-ID"]

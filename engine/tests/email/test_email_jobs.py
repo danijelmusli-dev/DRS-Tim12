@@ -12,7 +12,10 @@ from unittest.mock import patch
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
+from redis.exceptions import ConnectionError as RedisConnectionError
+from rq import SimpleWorker
 from rq.job import Job
+from rq.timeouts import TimerDeathPenalty
 from rq.utils import import_attribute
 
 from app.email import jobs
@@ -86,6 +89,18 @@ def _run(job: Job) -> None:
     import_attribute(job.func_name)(*job.args)
 
 
+class _InProcessWorker(SimpleWorker):
+    """An RQ worker that does not fork (Windows cannot) and times jobs out with a timer, not SIGALRM."""
+
+    death_penalty_class = TimerDeathPenalty
+
+
+def _work_off_the_queue(app: Flask) -> None:
+    queue = get_queue()
+    with app.app_context():
+        _InProcessWorker([queue], connection=queue.connection).work(burst=True)
+
+
 def _body(message: EmailMessage) -> str:
     return str(message.get_content())
 
@@ -102,6 +117,31 @@ def test_a_decision_queues_one_job_and_sends_nothing_itself(
     assert (job.func_name, job.args) == ("app.email.jobs.send_role_decision_email", (request_id,))
     assert (job.retries_left, job.retry_intervals) == (3, [10, 30, 60])
     assert sender.sent == []  # the HTTP request never waited for SMTP (REQ-63)
+
+
+def test_an_rq_worker_imports_and_runs_the_job_by_its_path(
+    mail_app: Flask, client: FlaskClient, request_id: int, admin_headers: dict[str, str], sender: FakeSender
+) -> None:
+    _approve(client, request_id, admin_headers)
+
+    _work_off_the_queue(mail_app)
+
+    (message,) = sender.sent
+    assert message["To"] == HIKER_EMAIL
+    assert _queued() == []
+
+
+def test_a_failed_job_is_scheduled_for_a_retry_by_rq(
+    mail_app: Flask, client: FlaskClient, request_id: int, admin_headers: dict[str, str], sender: FakeSender
+) -> None:
+    _approve(client, request_id, admin_headers)
+    sender.fail_temporarily()
+
+    _work_off_the_queue(mail_app)
+
+    assert sender.sent == []
+    assert get_queue().scheduled_job_registry.count == 1  # the first retry, in 10 s
+    assert not get_redis().exists(ROLE_DECISION_SENT_KEY.format(request_id))
 
 
 def test_an_approval_mail_goes_to_the_requester(
@@ -187,6 +227,28 @@ def test_a_permanent_refusal_is_not_retried_and_logs_no_address(
     assert sender.sent == []
     assert HIKER_EMAIL not in caplog.text
     assert "refused for good" in caplog.text
+    assert not get_redis().exists(ROLE_DECISION_SENT_KEY.format(request_id))  # nothing was delivered
+
+
+def test_a_redis_failure_after_the_send_does_not_send_the_mail_again(
+    client: FlaskClient,
+    request_id: int,
+    admin_headers: dict[str, str],
+    sender: FakeSender,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _approve(client, request_id, admin_headers)
+    job = _queued()[0]
+
+    with patch.object(jobs, "get_redis") as broken:
+        broken.return_value.exists.return_value = 0
+        broken.return_value.set.side_effect = RedisConnectionError(f"cannot reach redis for {HIKER_EMAIL}")
+        _run(job)  # must not raise: RQ would retry and the mail would go out twice
+
+    assert len(sender.sent) == 1
+    assert "was sent but not marked as sent" in caplog.text
+    assert "ConnectionError" in caplog.text
+    assert HIKER_EMAIL not in caplog.text
 
 
 def test_no_database_connection_is_held_while_smtp_works(

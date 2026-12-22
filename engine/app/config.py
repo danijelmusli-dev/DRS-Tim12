@@ -19,9 +19,11 @@ POSTGRES_SCHEMES: Final = ("postgresql+psycopg://", "postgresql://", "postgres:/
 SQLALCHEMY_POSTGRES_SCHEME: Final = "postgresql+psycopg://"
 SOCKETIO_ASYNC_MODES: Final = frozenset({"gevent", "threading"})
 LOG_LEVELS: Final = frozenset({"DEBUG", "INFO", "WARNING", "ERROR"})
-SMTP_SECURITY_MODES: Final = frozenset({"starttls", "ssl", "none"})
+SECURITY_NONE: Final = "none"
+SMTP_SECURITY_MODES: Final = frozenset({"starttls", "ssl", SECURITY_NONE})
 MAX_PORT: Final = 65535
-# Below the 60 s RQ job timeout (conventions §6): an SMTP server that stalls must fail the job, not hold the worker.
+# Per socket operation (connect, each answer), not for the whole send: kept well below the 60 s RQ job timeout
+# (conventions §6) so a stalled SMTP server fails the job instead of holding the worker.
 MAX_SMTP_TIMEOUT_S: Final = 30
 BUNDLED_PDF_FONT_DIR: Final = Path(__file__).resolve().parent / "reports" / "fonts"
 
@@ -118,7 +120,7 @@ class Settings:
             "STORM_PRECIP_MM_H": self.storm_precip_mm_h,
             "REPORT_TTL_HOURS": self.report_ttl_hours,
             "PDF_FONT_DIR": str(self.pdf_font_dir),
-            "MAIL_ENABLED": self.mail is not None,  # the SMTP password stays out of app.config
+            "MAIL_ENABLED": self.mail is not None,  # only the flag: the SMTP password is no app.config key of its own
         }
 
 
@@ -138,9 +140,10 @@ class _Reader:
         self.errors.append(f"{name} is required")
         return ""
 
-    def optional(self, name: str) -> str:
-        """The trimmed value, ``""`` when it is not set and has no default."""
-        return self._env.get(name, "").strip() or DEFAULTS.get(name, "")
+    def optional(self, name: str, *, strip: bool = True) -> str:
+        """The value (trimmed unless ``strip`` is off, as for a password), ``""`` when it is not set and has no default."""
+        value = self._env.get(name, "")
+        return (value.strip() if strip else value) or DEFAULTS.get(name, "")
 
     def positive_int(self, name: str) -> int:
         value = self.raw(name)
@@ -216,22 +219,27 @@ def _mail_settings(reader: _Reader) -> MailSettings | None:
     if not host:
         return None
     username = reader.optional("SMTP_USERNAME")
-    password = reader.optional("SMTP_PASSWORD")
+    password = reader.optional("SMTP_PASSWORD", strip=False)
     if bool(username) != bool(password):
         reader.errors.append("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+    if not (username.isascii() and password.isascii()):
+        reader.errors.append("SMTP_USERNAME and SMTP_PASSWORD must contain only ASCII characters")
     port = reader.positive_int("SMTP_PORT")
     if port > MAX_PORT:
         reader.errors.append(f"SMTP_PORT must be at most {MAX_PORT}, got {port}")
     timeout_s = reader.positive_int("SMTP_TIMEOUT_S")
     if timeout_s > MAX_SMTP_TIMEOUT_S:
         reader.errors.append(f"SMTP_TIMEOUT_S must be at most {MAX_SMTP_TIMEOUT_S}, got {timeout_s}")
+    security = reader.choice("SMTP_SECURITY", SMTP_SECURITY_MODES)
+    if security == SECURITY_NONE and username:
+        reader.errors.append("SMTP_SECURITY=none would send the SMTP login unencrypted; use starttls or ssl")
     return MailSettings(
         host=host,
         port=port,
         username=username,
         password=password,
         sender=_smtp_sender(reader),
-        security=reader.choice("SMTP_SECURITY", SMTP_SECURITY_MODES),
+        security=security,
         timeout_s=timeout_s,
     )
 

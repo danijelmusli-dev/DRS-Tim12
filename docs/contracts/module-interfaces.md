@@ -173,9 +173,12 @@ It sends one plain-text email in Serbian to the trail author, who learns who com
 It sends nothing when the commenter is the trail author (decision K1) or the comment no longer exists. It closes its
 database session before it talks to the SMTP server, so no connection is held while the server answers.
 
-Delivery failures are raised, so RQ retries them (10, 30, 60 s). A permanent refusal (SMTP 5xx or a refused recipient)
-is logged by id and dropped, because a retry cannot help. A delivered email is marked with `email:sent:comment:{id}`
-(`redis-keys.md`), so a retry or a job queued twice sends once. Logs carry ids only, never addresses or text.
+Delivery failures are raised, so RQ retries them (10, 30, 60 s). A permanent refusal (an SMTP 5xx answer, or a 5xx
+refusal of every recipient) is logged by id and dropped, because a retry cannot help; a temporary one (421, 450, 451,
+452) is retried. A delivered email is marked with `email:sent:comment:{id}` (`redis-keys.md`), so a retry or a job queued
+twice usually sends once. This is best effort, not exactly-once: a crash between the send and the marker, a Redis outage
+at that moment (logged, not raised, because raising would send the mail again), or two workers running the same id at
+the same time can still send a second copy. Logs carry ids only, never addresses or text.
 
 C2 calls it after the comment is committed (T-2.6); until then nothing in the code base queues this job.
 
@@ -881,9 +884,9 @@ Flask-JWT-Extended needs them.
 | `SMTP_HOST` | empty = email switched off (nothing is queued or sent) | email (C1) |
 | `SMTP_PORT` | `587` (1 to 65535; only read when `SMTP_HOST` is set) | email (C1) |
 | `SMTP_SECURITY` | `starttls` (`starttls`, `ssl` or `none`) | email (C1) |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty = no login; set both or neither. The password is not in `repr` and not in `app.config` | email (C1) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty = no login; set both or neither, ASCII only, and not with `SMTP_SECURITY=none` (it would send the login unencrypted). The password is not in `repr(Settings)` and not in `to_flask_config()` | email (C1) |
 | `SMTP_FROM` | – (required when `SMTP_HOST` is set; a bare address, no display name) | email (C1) |
-| `SMTP_TIMEOUT_S` | `10` (at most 30, below the 60 s job timeout) | email (C1) |
+| `SMTP_TIMEOUT_S` | `10` (at most 30). Per socket operation (connect, each answer), not for the whole send; the job is cut off after 60 s | email (C1) |
 | `LOG_LEVEL` | `INFO` | logging |
 
 `PDF_FONT_DIR` replaces the earlier `PDF_FONT_PATH`: the report needs a regular and a bold font, and C3 bundles both

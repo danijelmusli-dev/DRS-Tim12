@@ -1,6 +1,7 @@
 """SmtpMailSender against a fake smtplib: TLS modes, login, and the two kinds of failure."""
 
 import smtplib
+import ssl
 from dataclasses import replace
 from email.message import EmailMessage
 from typing import Any, ClassVar
@@ -25,6 +26,8 @@ class FakeConnection:
         self.calls: list[str] = []
         self.login_args: tuple[str, str] | None = None
         self.sent: EmailMessage | None = None
+        self.envelope: tuple[str | None, list[str] | None] = (None, None)
+        self.tls_context: ssl.SSLContext | None = kwargs.get("context")  # SMTP_SSL gets it at construction
         FakeConnection.instances.append(self)
 
     def __enter__(self) -> "FakeConnection":
@@ -33,18 +36,22 @@ class FakeConnection:
     def __exit__(self, *_exc: object) -> None:
         self.calls.append("quit")
 
-    def starttls(self, **_kwargs: Any) -> None:
+    def starttls(self, **kwargs: Any) -> None:
         self.calls.append("starttls")
+        self.tls_context = kwargs.get("context")
 
     def login(self, username: str, password: str) -> None:
         self.calls.append("login")
         self.login_args = (username, password)
 
-    def send_message(self, message: EmailMessage) -> None:
+    def send_message(
+        self, message: EmailMessage, from_addr: str | None = None, to_addrs: list[str] | None = None
+    ) -> None:
         if FakeConnection.fail_with is not None:
             raise FakeConnection.fail_with
         self.calls.append("send")
         self.sent = message
+        self.envelope = (from_addr, to_addrs)
 
 
 class FakeSslConnection(FakeConnection):
@@ -86,6 +93,21 @@ def test_starttls_then_login_then_send_then_close() -> None:
     assert connection.sent["To"] == RECIPIENT
 
 
+def test_the_envelope_names_the_sender_and_exactly_one_recipient() -> None:
+    connection = _send()
+
+    assert connection.envelope == ("noreply@example.com", [RECIPIENT])
+
+
+@pytest.mark.parametrize("security", ["starttls", "ssl"])
+def test_tls_checks_the_certificate_and_the_host_name(security: str) -> None:
+    connection = _send(replace(MAIL, security=security))
+
+    assert connection.tls_context is not None
+    assert connection.tls_context.verify_mode == ssl.CERT_REQUIRED
+    assert connection.tls_context.check_hostname is True
+
+
 def test_ssl_mode_opens_an_ssl_connection_and_does_not_start_tls() -> None:
     connection = _send(replace(MAIL, security="ssl", port=465))
 
@@ -115,6 +137,11 @@ def test_the_connection_is_closed_when_sending_fails() -> None:
     [
         smtplib.SMTPServerDisconnected(f"lost {RECIPIENT}"),
         smtplib.SMTPResponseException(451, f"try later {RECIPIENT}"),
+        # greylisting, a full mailbox and throttling arrive as a refused recipient, and a retry can help
+        smtplib.SMTPRecipientsRefused({RECIPIENT: (451, b"greylisted, try again later")}),
+        smtplib.SMTPRecipientsRefused({RECIPIENT: (421, b"too many connections")}),
+        smtplib.SMTPRecipientsRefused({RECIPIENT: (452, b"mailbox full")}),
+        smtplib.SMTPAuthenticationError(454, b"temporary authentication failure"),
         TimeoutError(f"timed out sending to {RECIPIENT}"),
         ConnectionRefusedError(f"refused {RECIPIENT}"),
     ],
@@ -147,6 +174,24 @@ def test_a_permanent_refusal_is_not_retried(error: Exception) -> None:
         SmtpMailSender(MAIL).send(_message())
 
     assert RECIPIENT not in str(raised.value)
+
+
+def test_a_login_failure_says_which_setting_to_check() -> None:
+    FakeConnection.fail_with = smtplib.SMTPAuthenticationError(535, b"bad login")
+
+    with pytest.raises(MailRejectedError, match="SMTP_USERNAME and SMTP_PASSWORD"):
+        SmtpMailSender(MAIL).send(_message())
+
+
+def test_a_refusal_is_permanent_only_when_every_recipient_refusal_is() -> None:
+    FakeConnection.fail_with = smtplib.SMTPRecipientsRefused(
+        {RECIPIENT: (550, b"no such user"), "other@example.com": (451, b"try later")}
+    )
+
+    with pytest.raises(MailDeliveryError) as raised:
+        SmtpMailSender(MAIL).send(_message())
+
+    assert type(raised.value) is MailDeliveryError
 
 
 def test_a_rejection_is_still_a_delivery_error() -> None:

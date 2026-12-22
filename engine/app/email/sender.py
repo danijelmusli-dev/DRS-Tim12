@@ -10,6 +10,7 @@ from app.config import MailSettings
 
 logger = logging.getLogger(__name__)
 
+PERMANENT_FAILURE_CODES = range(500, 600)
 SECURITY_SSL = "ssl"
 SECURITY_STARTTLS = "starttls"
 
@@ -44,12 +45,16 @@ class SmtpMailSender:
     def send(self, message: EmailMessage) -> None:
         try:
             self._deliver(message)
-        except smtplib.SMTPRecipientsRefused:
-            raise MailRejectedError("SMTP server refused the recipient") from None
+        except smtplib.SMTPRecipientsRefused as error:
+            # 421/450/451/452 (greylisting, full mailbox, throttling) also arrive here, and a retry can help.
+            permanent = all(_is_permanent(code) for code, _ in error.recipients.values())
+            raise _failure(permanent, "SMTP server refused the recipient") from None
+        except smtplib.SMTPAuthenticationError as error:
+            raise _failure(
+                _is_permanent(error.smtp_code), "SMTP login failed: check SMTP_USERNAME and SMTP_PASSWORD"
+            ) from None
         except smtplib.SMTPResponseException as error:
-            kind = f"SMTP server answered {error.smtp_code}"
-            permanent = 500 <= error.smtp_code < 600
-            raise (MailRejectedError if permanent else MailDeliveryError)(kind) from None
+            raise _failure(_is_permanent(error.smtp_code), f"SMTP server answered {error.smtp_code}") from None
         except (smtplib.SMTPException, OSError) as error:
             # Not str(error): it can contain the recipient address (personal data) or the server's text.
             raise MailDeliveryError(f"SMTP delivery failed: {type(error).__name__}") from None
@@ -68,7 +73,18 @@ class SmtpMailSender:
                 connection.starttls(context=context)
             if settings.username:
                 connection.login(settings.username, settings.password)
-            connection.send_message(message)
+            # The envelope is spelled out, not derived from the headers: it carries exactly one recipient.
+            connection.send_message(message, from_addr=settings.sender, to_addrs=[str(message["To"])])
+
+
+def _is_permanent(smtp_code: int) -> bool:
+    """SMTP 5xx: the server will not take this message, however often it is tried."""
+    return PERMANENT_FAILURE_CODES.start <= smtp_code < PERMANENT_FAILURE_CODES.stop
+
+
+def _failure(permanent: bool, text: str) -> MailDeliveryError:
+    """``text`` names only the kind of failure (see ``MailDeliveryError``)."""
+    return (MailRejectedError if permanent else MailDeliveryError)(text)
 
 
 def build_sender(settings: MailSettings) -> MailSender:
