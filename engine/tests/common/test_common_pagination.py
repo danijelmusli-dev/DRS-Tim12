@@ -40,6 +40,9 @@ def test_valid_parameters_are_read() -> None:
         ({"page": "²"}, "page"),
         ({"page": "99999999999999999999"}, "page"),
         ({"page": str(MAX_PAGE + 1)}, "page"),
+        ({"page": "9" * 5000}, "page"),  # over Python's 4300-digit int() limit
+        ({"per_page": "9" * 5000}, "per_page"),
+        ({"page": "0" * 5000}, "page"),  # all zeros: still not a positive number
         ({"per_page": "0"}, "per_page"),
         ({"per_page": "101"}, "per_page"),
     ],

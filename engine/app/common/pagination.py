@@ -49,9 +49,16 @@ def _positive_int(args: Mapping[str, str], name: str, default: int, maximum: int
     if raw is None or raw == "":
         return default
     # isascii() as well: str.isdigit() also accepts characters such as "²" that int() rejects.
-    if not (raw.isascii() and raw.isdigit()) or int(raw) < 1:
+    if not (raw.isascii() and raw.isdigit()):
         raise _validation_error(name, "Must be a positive whole number.")
-    value = int(raw)
+    # Leading zeros off and the length checked before int(): int() refuses strings over 4300 digits (Python 3.12)
+    # and would turn a 422 into a 500.
+    digits = raw.lstrip("0") or "0"
+    if maximum is not None and len(digits) > len(str(maximum)):
+        raise _validation_error(name, f"Must be at most {maximum}.")
+    value = int(digits)
+    if value < 1:
+        raise _validation_error(name, "Must be a positive whole number.")
     if maximum is not None and value > maximum:
         raise _validation_error(name, f"Must be at most {maximum}.")
     return value
