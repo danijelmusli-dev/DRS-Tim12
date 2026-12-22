@@ -263,7 +263,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
 - **Prihvatanje:** drugi aktivan zahtev → 409; odbijanje bez razloga → 422; posle odobrenja sledeći zahtev korisnika ima ulogu autora bez nove prijave; admin briše sebe → 403; brisanje naloga poziva `invalidate_trail_caches()` (mock); test hvata `emit_to_admins` događaj.
 
 ### T-2.3 · Imejl (RQ)
-- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.3-email` · **Status:** todo
+- **Vlasnik:** C1 Musli · **Grana:** `musli/T-2.3-email` · **Status:** in-progress
 - **REQ:** REQ-18, REQ-53, REQ-63
 - **Opis:** SMTP konfiguracija iz env, RQ zadaci `send_role_decision_email`, `send_comment_email`, šabloni, pravi `enqueue_comment_email` (bez slanja ako je komentator autor staze).
 - **Zavisnosti:** blokiran od T-2.2, T-0.4 (worker); T-2.6 ne čeka ovaj task (koristi stub `enqueue_comment_email`), samo end-to-end imejl za komentar.
