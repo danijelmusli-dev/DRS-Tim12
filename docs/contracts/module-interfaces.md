@@ -579,6 +579,27 @@ stored rows still show up in the list.
 | `trail_log` | `trail_log:{log_id}` | C3 |
 | `storm_alert` | `storm:{trail_id}:{event_type}:{YYYY-MM-DD}` — UTC date when the storm starts | C4 (same identity as the Redis dedupe key `storm:sent:{trail_id}:{event_type}:{date}`, decision W1) |
 
+### `get_trail_log_image_urls` — `engine/app/activity/services.py`
+
+```python
+def get_trail_log_image_urls(trail_id: int) -> list[str]:
+    """Image URLs of the trail's traversal logs, for the caller that is about to delete the trail.
+
+    Returns:
+        The URLs of the logs that have an image (never ``None``); an empty list when none has one, and also when the
+        trail does not exist.
+
+    Raises:
+        sqlalchemy.exc.OperationalError: database unavailable.
+
+    Idempotency: read-only. Read it BEFORE the trail is deleted: the database cascade removes the log rows without
+    passing through any service.
+    """
+```
+
+**Implemented (T-2.10).** The call in `delete_trail` (read the URLs, commit the delete, then `delete_image` each URL, a
+failure only logged) is added by C2, not by C3.
+
 ### `get_followed_trails` — `engine/app/activity/services.py`
 
 ```python

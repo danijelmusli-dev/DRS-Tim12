@@ -1,6 +1,8 @@
 """Shared activity types (docs/contracts/module-interfaces.md, C3 "Shared types"; api/activity.md)."""
 
 from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 
 
@@ -21,3 +23,26 @@ class WeatherCondition(StrEnum):
     RAIN = "rain"
     SNOW = "snow"
     FOG = "fog"
+
+
+@dataclass(frozen=True, slots=True)
+class LogEntry:
+    """A traversal log with the names the API shows, copied out of the database session.
+
+    Taking a snapshot before the commit means nothing has to be read again afterwards, so a database error after the
+    commit cannot turn a saved log into an error response.
+    """
+
+    id: int
+    trail_id: int
+    trail_name: str
+    user_id: int
+    user_first_name: str
+    user_last_name: str
+    traversed_on: date
+    duration_min: int
+    distance_km: Decimal
+    weather_condition: WeatherCondition
+    image_url: str | None
+    created_at: datetime
+    updated_at: datetime

@@ -1,7 +1,9 @@
 # API: activity (traversal log, record, following, author profile)
 
-> **Status: DRAFT (T-0.9).** Owner: C3 Nikola. Blueprints `engine/app/activity/`. Envelope, errors, status codes and
-> pagination follow `conventions.md` (§2 – §4); only module-specific details are written here.
+> **Status:** the traversal log and the record (everything down to "DELETE `/api/logs/{log_id}`") are **IMPLEMENTED in
+> T-2.10**. The follow and author-profile endpoints below the second horizontal rule are still **DRAFT** (T-2.11, T-3.4).
+> Owner: C3 Nikola. Blueprint `engine/app/activity/`. Envelope, errors, status codes and pagination follow
+> `conventions.md` (§2 – §4); only module-specific details are written here.
 > Every endpoint requires `Authorization: Bearer <token>` (`@login_required`, C1). A missing, invalid, expired or
 > blacklisted token always gives `401 UNAUTHORIZED` and is not repeated in the tables below.
 
@@ -46,16 +48,26 @@ The API takes hours and minutes (REQ-28 "sati i minuti") and stores minutes (`du
 
 - Auth: any logged-in user (hiker, author or admin). REQ-28, REQ-34.
 - Request: log input. Response `201`: `{ "data": <log object>, "meta": { "is_new_record": true } }`.
-- Side effects, after commit: `notify_followers(trail_id, TRAIL_LOG, ..., event_key="trail_log:{log_id}",
-  exclude_user_id=<author of the log>)` and `emit_to_trail(trail_id, "trail.log.created", ...)`. A failing notification or
-  emit is logged and never fails the request (the log is already saved).
+- `is_new_record` is `true` only when this very log is the trail record right now (also for the first log of a trail).
+  A tie with an existing record is not a new record (the earlier log wins).
+- Side effects, after commit: `emit_to_trail(trail_id, "trail.log.created", ...)` (payload of `websocket-events.md` §5.3,
+  `occurred_at` is the log's `created_at`). A failing emit, or a failing record check, is logged and never fails the
+  request (the log is already saved, so the client must not send it again). `notify_followers(trail_id, TRAIL_LOG, ...,
+  event_key="trail_log:{log_id}", exclude_user_id=<author of the log>)` is added in **T-2.11**, together with the follow
+  endpoints; until then no notification is created.
 
 | Status | Code | When |
 |---|---|---|
-| 404 | `NOT_FOUND` | Trail does not exist |
+| 400 | `BAD_REQUEST` | JSON body that is malformed or not an object |
+| 404 | `NOT_FOUND` | Trail does not exist (also an id above 2^31 - 1) |
 | 413 | `PAYLOAD_TOO_LARGE` | Image over 5 MB |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | Image not JPEG/PNG/WebP |
-| 422 | `VALIDATION_ERROR` | Field rules above |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Image not JPEG/PNG/WebP (by content, not by file name) |
+| 422 | `VALIDATION_ERROR` | Field rules above; unknown fields (`user_id`, `trail_id`, `image_url`, ...); a field sent twice |
+
+Checks run in this order: token (401), trail (404), body shape (400), fields (422), image (413 / 415). Nothing is stored
+for a request that fails before the image step, and an image stored for a request that fails afterwards is deleted
+again. `user_id`, `trail_id` and `image_url` are never taken from the client. An empty `image` file part (what a browser sends for an empty file input) means "no
+image"; an empty text field `image=` is `422`. In `multipart/form-data` the form fields and the files are read together.
 
 ## GET `/api/trails/{trail_id}/logs`: logs of a trail
 
@@ -82,23 +94,30 @@ The API takes hours and minutes (REQ-28 "sati i minuti") and stores minutes (`du
 
 ## GET `/api/logs/me`: my logs
 
-- Auth: logged in. REQ-29. Paginated, newest first. Optional filter `trail_id`.
+- Auth: logged in. REQ-29. Paginated, newest first (`traversed_on DESC, id DESC`). Optional filter `trail_id`
+  (positive integer, otherwise `422`; a trail without logs of the user gives an empty list).
 - Response `200`: list of log objects + `meta`.
 
 ## GET `/api/logs/{log_id}`: one log
 
 - Auth: logged in. Any logged-in user may read a log (logs are visible on the trail page, REQ-30).
-- Response `200`: `{ "data": <log object> }`. Errors: `404 NOT_FOUND`.
+- Response `200`: `{ "data": <log object> }`. Errors: `404 NOT_FOUND` (also an id above 2^31 - 1).
 
 ## PATCH `/api/logs/{log_id}`: edit my log
 
 - Auth: logged in, **owner of the log only** (not even an admin). REQ-29.
-- Request: any subset of the log input fields; `duration_hours` and `duration_minutes` are sent together.
-- Response `200`: `{ "data": <log object> }`. The record is recomputed on the next read.
+- Request: any subset of the log input fields; `duration_hours` and `duration_minutes` are sent together. A new `image`
+  replaces the old one; `remove_image: true` removes it; both together are `422`. The old image is deleted only after
+  the change was saved.
+- **An empty update is `422`** (`details._schema`: "Send at least one field to change."), also `{"remove_image": false}`
+  alone or an empty `image` part. It is never a silent no-op.
+- `updated_at` is set on every successful update; `created_at`, `user` and `trail` never change.
+- Response `200`: `{ "data": <log object> }`. The record is recomputed on the next read. No event is sent.
+- Order of checks: 404, then 403, then 400 / 422, and only then is an image stored.
 
 | Status | Code | When |
 |---|---|---|
-| 403 | `FORBIDDEN` | Not the owner |
+| 403 | `FORBIDDEN` | Not the owner (an admin is not the owner either) |
 | 404 | `NOT_FOUND` | Log does not exist |
 | 413 / 415 | | Image errors as in POST |
 | 422 | `VALIDATION_ERROR` | Field rules |
