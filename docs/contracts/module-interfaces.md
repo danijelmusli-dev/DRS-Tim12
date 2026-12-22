@@ -162,7 +162,22 @@ def enqueue_comment_email(comment_id: int) -> None:
     """
 ```
 
-**Stub:** validates the id, logs `INFO email stub: comment email for comment=<id>`, returns `None`.
+**Implemented (T-2.3):** validates the id, then queues `app.email.jobs.send_comment_email(comment_id)` (by import path,
+with the id only) with `Retry(max=3, interval=[10, 30, 60])`. It needs a Flask app context. While `SMTP_HOST` is empty
+the email is switched off: nothing is queued and an INFO line is logged. Redis errors are logged (error type only) and
+swallowed.
+
+The job reads, read-only: `comments.id`, `user_id`, `trail_id`, `title`, `text`; `trails.name`, `author_id`; and
+`users.first_name`, `last_name`, `email` of the trail author and of the commenter (all documented in `db-schema.md`).
+It sends one plain-text email in Serbian to the trail author, who learns who commented, on which trail, and the text.
+It sends nothing when the commenter is the trail author (decision K1) or the comment no longer exists. It closes its
+database session before it talks to the SMTP server, so no connection is held while the server answers.
+
+Delivery failures are raised, so RQ retries them (10, 30, 60 s). A permanent refusal (SMTP 5xx or a refused recipient)
+is logged by id and dropped, because a retry cannot help. A delivered email is marked with `email:sent:comment:{id}`
+(`redis-keys.md`), so a retry or a job queued twice sends once. Logs carry ids only, never addresses or text.
+
+C2 calls it after the comment is committed (T-2.6); until then nothing in the code base queues this job.
 
 ### `enqueue_role_decision_email` — `engine/app/email/services.py` (C1 internal)
 
@@ -179,7 +194,11 @@ def enqueue_role_decision_email(request_id: int) -> None:
     """
 ```
 
-**Stub (T-2.2):** validates the id, logs `INFO email stub: role decision email for request=<id>`, returns `None`.
+**Implemented (T-2.3):** same queueing, switch-off and error handling as `enqueue_comment_email`; the job is
+`app.email.jobs.send_role_decision_email(request_id)`. It reads `role_requests.status`, `rejection_reason` and the
+requester's `first_name`, `email`, then sends the requester one email: "approved", or "rejected" with the admin's reason
+(REQ-18). It sends nothing while the request is still pending or if it is gone. Idempotent per request id through
+`email:sent:role-decision:{id}`; retries and permanent refusals as for the comment job.
 
 ### Answers to C3's "expected" rows (C1 confirms)
 
@@ -836,8 +855,9 @@ One cycle every `STORM_INTERVAL_MIN` (30) minutes, guarded by `storm:scheduler:l
 ### Configuration — `engine/app/config.py`
 
 Every value comes from an environment variable (conventions §8). Secrets and addresses have no default in code.
-`load_settings` checks every value at start and the app refuses to start with a missing or invalid one. C1 adds the
-SMTP variables; the JWT variables below are read by the skeleton (T-0.3) because Flask-JWT-Extended needs them.
+`load_settings` checks every value at start and the app refuses to start with a missing or invalid one. The SMTP
+variables belong to C1's email module (T-2.3); the JWT variables below are read by the skeleton (T-0.3) because
+Flask-JWT-Extended needs them.
 
 | Variable | Default | Used by |
 |---|---|---|
@@ -858,6 +878,12 @@ SMTP variables; the JWT variables below are read by the skeleton (T-0.3) because
 | `REPORT_TTL_HOURS` | `24` | reports (C3) |
 | `PDF_FONT_DIR` | `engine/app/reports/fonts` (bundled by C3) | reports (C3): directory with `DejaVuSans.ttf` and `DejaVuSans-Bold.ttf` |
 | `SOCKETIO_ASYNC_MODE` | `gevent` (`threading` for local runs and tests) | Socket.IO |
+| `SMTP_HOST` | empty = email switched off (nothing is queued or sent) | email (C1) |
+| `SMTP_PORT` | `587` (1 to 65535; only read when `SMTP_HOST` is set) | email (C1) |
+| `SMTP_SECURITY` | `starttls` (`starttls`, `ssl` or `none`) | email (C1) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | empty = no login; set both or neither. The password is not in `repr` and not in `app.config` | email (C1) |
+| `SMTP_FROM` | – (required when `SMTP_HOST` is set; a bare address, no display name) | email (C1) |
+| `SMTP_TIMEOUT_S` | `10` (at most 30, below the 60 s job timeout) | email (C1) |
 | `LOG_LEVEL` | `INFO` | logging |
 
 `PDF_FONT_DIR` replaces the earlier `PDF_FONT_PATH`: the report needs a regular and a bold font, and C3 bundles both

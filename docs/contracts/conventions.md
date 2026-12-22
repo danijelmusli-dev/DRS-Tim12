@@ -89,6 +89,7 @@ Weather endpoint never returns 5xx because of the weather API (REQ-44): it retur
 | Prefix | Used for | Owner |
 |---|---|---|
 | `auth:` | failed logins, lockouts, token blacklist | C1 |
+| `email:` | markers of delivered emails (one email per comment or decision) | C1 |
 | `cache:` | popular trails, top authors | C2 |
 | `weather:` | weather cache (fresh, stale), circuit breaker | C4 |
 | `storm:` | storm dedupe keys, scheduler lock | C4 |
