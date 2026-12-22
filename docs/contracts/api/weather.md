@@ -1,6 +1,6 @@
 # API: weather
 
-> **Status: DRAFT (T-0.10).** Owner: C4 Vuk. Blueprint `engine/app/weather/`. Envelope, errors, status codes and
+> **Status: IMPLEMENTED (T-1.10).** Owner: C4 Vuk. Blueprint `engine/app/weather/`. Envelope, errors, status codes and
 > pagination follow `conventions.md` (§2 – §4); only module-specific details are written here.
 > Every endpoint requires `Authorization: Bearer <token>` (`@login_required`, C1). A missing, invalid, expired or
 > blacklisted token always gives `401 UNAUTHORIZED` and is not repeated in the tables below.
@@ -44,6 +44,7 @@ Response `200`:
 | `unavailable` | API unavailable and no backup | `null` / `[]`, `fetched_at` `null` | "Prognoza trenutno nije dostupna" |
 
 - Units: °C, km/h, mm, m. `weather_code` is the WMO code from Open-Meteo; the client maps it to an icon and text.
+- `current.visibility_m` may be `null` when the weather model gives no visibility for that point.
 - `daily` = the next three calendar days after today (Europe/Belgrade); today is covered by `current`.
 
 | Status | Code | When |
