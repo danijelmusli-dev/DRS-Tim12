@@ -62,3 +62,16 @@ start. Other computers open `http://192.168.1.10:8080`. Allow ports 8080 and 500
 ## Develop without Docker
 
 Engine: `engine/README.md` (venv, tests, migrations). Client: `client/README.md` (`npm run dev`).
+
+## CI
+
+Every pull request into `main` runs `.github/workflows/ci.yml` and `attribution.yml` (GitHub Actions). All four jobs must be green before a
+merge; they are the required checks of the branch protection:
+
+| Job | What it checks |
+|---|---|
+| `backend` | `ruff check`, `ruff format --check`, `mypy`, `pytest` with real PostgreSQL 16 and Redis 7 (one Alembic head, no drift between models and migrations) |
+| `client` | ESLint, Prettier, `tsc --noEmit`, Vitest, `vite build` |
+| `docker` | `docker compose build`, all services up and healthy, `/api/health`, migrations applied, client and `config.js` served |
+| `attribution` | separate workflow `attribution.yml`, also on edits of the PR text: no AI credited in any commit (message, author, committer) or in the PR title and description (CLAUDE.md §8, same rules as `.githooks/commit-msg`) |
+
