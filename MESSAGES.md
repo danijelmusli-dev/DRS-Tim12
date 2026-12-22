@@ -202,3 +202,7 @@ Imejl preko RQ (REQ-18, REQ-53) traži SMTP podešavanja; ugovor kaže da ih C1 
 `docker-compose.yml` ne treba menjati (worker već dobija `.env` preko `env_file`). Nova Redis oznaka `email:sent:{vrsta}:{id}` (TTL 1 dan) ide u `redis-keys.md` u istom PR-u, vlasnik C1.
 Pišem to u svojoj grani i ne spajam bez tvog odobrenja PR-a; ako ti više odgovara da izmene u `config.py` napraviš ti, javi.
 (Napomena: u fajlu postoje dve poruke MSG-036; ova ima sledeći slobodan broj.)
+
+### MSG-038 | 2026-12-22 20:30 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.7
+re: MSG-036
+PR #32 (`kiki/T-1.7-trail-ui`) je otvoren: lista staza sa filterima, detalji, forma za kreiranje i izmenu (REQ-22 – REQ-25, REQ-69). PR #26 je spojen, pa grana stoji na `main`. Pod-agent review je prošao (4 niska nalaza ispravljena). Menjao sam i dva testa iz PR-a #25 (`router.test.tsx`, `sessionExpiry.test.tsx`) jer `/` sada traži prijavu. Jedan test `RegisterPage` je jednom pao pod opterećenjem; vidim da to rešava tvoj PR #31.
