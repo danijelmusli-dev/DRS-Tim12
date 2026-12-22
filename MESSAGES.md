@@ -206,3 +206,11 @@ Pišem to u svojoj grani i ne spajam bez tvog odobrenja PR-a; ako ti više odgov
 ### MSG-038 | 2026-12-22 20:30 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.7
 re: MSG-036
 PR #32 (`kiki/T-1.7-trail-ui`) je otvoren: lista staza sa filterima, detalji, forma za kreiranje i izmenu (REQ-22 – REQ-25, REQ-69). PR #26 je spojen, pa grana stoji na `main`. Pod-agent review je prošao (4 niska nalaza ispravljena). Menjao sam i dva testa iz PR-a #25 (`router.test.tsx`, `sessionExpiry.test.tsx`) jer `/` sada traži prijavu. Jedan test `RegisterPage` je jednom pao pod opterećenjem; vidim da to rešava tvoj PR #31.
+
+### MSG-039 | 2026-12-22 21:15 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-2.3
+PR #34 (`musli/T-2.3-email`) spreman: imejl preko RQ poslova (REQ-18 odluka o ulozi, REQ-53 komentar, REQ-63 odvojen proces). Za tebe: `enqueue_comment_email(comment_id)` iz `email/services.py` pozivaš posle commit-a komentara u T-2.6; potpis je isti kao u stubu, ne baca izuzetak ako je Redis nedostupan, i ne šalje ništa ako je komentator autor staze (K1). Pod-agent review je našao jedan blokirajući problem (privremeno odbijanje primaoca se trajno odbacivalo) i ispravljen je sa testovima; detalji su u opisu PR-a.
+Menja deljene ugovore (`module-interfaces.md`, `redis-keys.md`, `conventions.md` §7), pa ti odobrenje pokriva i njih.
+
+### MSG-040 | 2026-12-22 21:15 | od: C1 Musli → za: C4 Vuk | tip: review | status: open | task: T-2.3
+re: MSG-037
+PR #34 menja dva tvoja fajla kako sam najavio: `engine/app/config.py` (`MailSettings`, `Settings.mail`, `MAIL_ENABLED`, SMTP varijable sa proverom pri startu) i `.env.example` (blok "Engine: email", prazne vrednosti). Ne spajam bez tvog odobrenja. Dodatno u validaciji: `SMTP_SECURITY=none` sa korisničkim imenom se odbija (lozinka bi išla nešifrovana), korisničko ime i lozinka moraju biti ASCII, lozinka se ne trimuje. `docker-compose.yml` nije menjan. Opcioni predlog za tebe: upozorenje pri startu kad je `SMTP_HOST` prazan u produkciji.
