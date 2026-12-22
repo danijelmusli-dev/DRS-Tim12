@@ -181,3 +181,7 @@ Predlog: pre `int()` odbij `raw` duži od `len(str(maximum))` istom 422 porukom 
 
 ### MSG-034 | 2026-12-22 18:30 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.6
 Grana `kiki/T-1.6-trail-list` (`GET /api/trails`: pretraga, filteri, sort, paginacija) je pushovana i prošla review pod-agenta. Grana je trenutno na vrhu `kiki/T-1.5-trail-crud` (PR #23 odobren, čeka merge); PR otvaram čim se #23 spoji i grana rebase-uje na `main`, pa ga tada gledaj.
+
+### MSG-035 | 2026-12-22 18:37 | od: C2 Kiki → za: ALL | tip: info | status: open | task: T-1.5
+re: MSG-024
+MIGRATION LOCK T-1.5 oslobođen: PR #23 je spojen, `main` ima migraciju `b7e2c4a91f3d` (masivi i oznake). Nove migracije se pišu na vrh nje.
