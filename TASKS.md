@@ -188,7 +188,7 @@ Format taska: **ID · naziv** — vlasnik, grana, status, REQ, opis, zavisnosti,
   - Drugi autor `PUT`/`DELETE` → 403; vlasnik `DELETE` → 204 i kaskadno brisanje deonica i oznaka.
 
 ### T-1.6 · Lista staza, pretraga, filteri, paginacija
-- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.6-trail-list` · **Status:** todo
+- **Vlasnik:** C2 Kiki · **Grana:** `kiki/T-1.6-trail-list` · **Status:** review
 - **REQ:** REQ-23 (pregled)
 - **Opis:** `GET /api/trails` sa `q`, filterima (masiv, težina, tip) i paginacijom po `conventions.md`.
 - **Zavisnosti:** blokiran od T-1.5.
