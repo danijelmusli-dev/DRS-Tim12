@@ -194,13 +194,27 @@ Edits and deletes of a log do not emit an event in this version; the page refres
 > RESOLVED (C4, T-0.10): the three `event_type` values are confirmed; `starts_at` and `ends_at` are always present
 > (detection rules in `module-interfaces.md`, section C4, "Storm worker").
 
-## 6. Client behaviour (C3 `realtime/SocketContext`)
+## 6. Client behaviour (C3 `client/src/realtime/`)
 
-- One connection per logged-in browser tab, opened after login, closed on logout.
-- Reconnect: Socket.IO default exponential backoff. On `connect_error` with `UNAUTHORIZED` the client stops reconnecting and
-  the auth layer logs the user out.
-- After every (re)connect the client re-sends `trail.subscribe` for the open trail page and refetches
-  `GET /api/notifications` (missed events are not replayed).
+- One connection per logged-in browser tab, opened after login, closed on logout and replaced when another user logs in
+  (nothing of the previous account is delivered to the next). Not opened while logged out.
+- The token is sent only in the `auth` payload, as a function that reads it at every (re)connect, so a reconnect uses the
+  newest token. It is never put in the URL and never logged.
+- Reconnect after a network error: Socket.IO default exponential backoff.
+- `connect_error` with `UNAUTHORIZED` does **not** log the user out by itself, because the server also answers it when
+  Redis or the database is down (§3). The client calls `refreshUser()` (`GET /api/auth/me`): a bad token gets 401 and the
+  API client ends the session; if the server is down the user stays logged in. Socket.IO does not retry a refused
+  handshake, so the client retries itself after 1 s, doubling up to 30 s, until it connects or the session ends.
+- The same check runs after `disconnect` with reason `io server disconnect` (for example `disconnect_user`), which
+  Socket.IO also does not retry, and after a `trail.subscribe` ack `UNAUTHORIZED`.
+- Trail rooms: `trail.subscribe` is sent for the first component that needs a trail and `trail.unsubscribe` after the last
+  one has left. After every reconnect all wanted rooms are subscribed again. Ack `SERVICE_UNAVAILABLE` is retried 3 times
+  (2 s, 4 s, 6 s); `NOT_FOUND` and `VALIDATION_ERROR` are not retried; none of them breaks the page.
+- Modules reload their data after every (re)connect (`useOnSocketConnect`): missed events are not replayed, and the screen
+  must never depend on events alone.
+- Toast: only `notification.created` creates a toast, one per notification (repeats of the same `notification.id` are
+  ignored). `notification.message` is rendered as plain text. The toast is an `aria-live="polite"` region, can be closed,
+  disappears after 6 s and at most 5 are shown at once (the durable list is the bell, REQ-48).
 
 ## 7. Event summary
 

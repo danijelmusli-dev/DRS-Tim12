@@ -577,12 +577,42 @@ export function FollowButton({ trailId }: FollowButtonProps): JSX.Element;
 
 - Both fetch their own data through the shared Axios instance (C2) and handle their own loading, empty and error states;
   the trail page (C2) only passes `trailId`.
-- `TrailLogs` subscribes to `trail:{trailId}` through `SocketContext` and refreshes on `trail.log.created`.
+- `TrailLogs` joins `trail:{trailId}` with `useTrailRoom(trailId)` and refreshes on `trail.log.created` (hooks: next section).
 - Exported from `client/src/features/activity/index.ts`.
 - **Stub:** `TrailLogs` renders `<section data-testid="trail-logs">Traversal log coming soon</section>`;
   `FollowButton` renders a disabled `<button>Follow</button>`. Same props.
 
 > OPEN: `JSX.Element` vs `React.ReactElement` return type follows whatever C2 sets in the React skeleton (T-0.6).
+
+### React hooks — `client/src/realtime/` (real since T-1.8)
+
+```ts
+// index.ts: other modules import only from here ('../../realtime').
+export { SocketProvider };  // mounted in app/providers.tsx inside AuthProvider; also renders the notification toasts
+
+/** Listens for one server event (types: ServerEventMap, one payload per event of websocket-events.md §5). */
+export function useSocketEvent<E extends ServerEventName>(
+  event: E,
+  handler: (payload: ServerEventMap[E]) => void,
+): void;
+
+/** Joins `trail:{id}` while mounted. Components that ask for the same trail share one subscription. */
+export function useTrailRoom(trailId: number | null | undefined): void;
+
+/** Runs after every (re)connect that happens while mounted: reload what is on screen. */
+export function useOnSocketConnect(callback: () => void): void;
+```
+
+- All three are safe without a `SocketProvider` and while logged out: they do nothing, so isolated tests of other modules
+  need no setup. To test event handling, call the handler passed to `useSocketEvent` through a mocked `realtime` module.
+- `useSocketEvent` keeps the newest `handler` without re-subscribing, so an inline arrow function is fine.
+- `useTrailRoom` is the only way to send `trail.subscribe`. The trail page (C2) or `TrailLogs` (C3) calls it; `WeatherWidget`
+  (C4) may call it too (`useTrailRoom(trailId)`): the room is left only when the last of them unmounts.
+- Events are at most once. Always load data over REST first and use events only to refresh it; add `useOnSocketConnect`
+  with the same reload function.
+- Types for every payload (`NotificationCreatedPayload`, `StormAlertPayload`, `TrailLogCreatedPayload`, …) are exported
+  from `realtime`. The bell (T-1.9) uses `useSocketEvent('notification.created', …)` for the counter; the toast is already
+  shown by the provider and must not be added again.
 
 ### Functions C3 expects from other members (expected, owner confirms)
 
