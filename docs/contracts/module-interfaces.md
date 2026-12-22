@@ -631,6 +631,17 @@ export function useOnSocketConnect(callback: () => void): void;
   from `realtime`. The bell (T-1.9) uses `useSocketEvent('notification.created', …)` for the counter; the toast is already
   shown by the provider and must not be added again.
 
+### React — `client/src/features/notifications/` (real since T-1.9)
+
+- `routes.tsx` exports the protected page `/notifications` and the header bell (`navigation`, order 800: after "Staze" (10),
+  before "Moj profil" (900) and the user menu (1000)). Both are for logged-in users only.
+- The unread count has one client-side source of truth (`unreadStore.ts`, shared by the bell and the page). It always holds a
+  number from the server (list `meta.unread_count`, `GET /api/notifications/unread-count`, the PATCH answers or the
+  `notification.created` event), never +1/-1. It is `null` ("unknown", no badge) before the first load and after a failed load.
+  Older answers never overwrite newer ones, and logout or another account empties it.
+- The initial load is plain REST, so the bell works without a WebSocket. Other modules need nothing from this module: a new
+  notification only needs `create_notification` / `notify_followers` on the server. The toast comes from the `SocketProvider`.
+
 ### Functions C3 expects from other members (expected, owner confirms)
 
 All of these are **expected, owner confirms**. Signatures are C3's assumptions until the owner writes them in their section.
