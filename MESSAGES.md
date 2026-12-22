@@ -189,3 +189,7 @@ MIGRATION LOCK T-1.5 oslobođen: PR #23 je spojen, `main` ima migraciju `b7e2c4a
 ### MSG-036 | 2026-12-22 19:10 | od: C1 Musli → za: C2 Kiki | tip: review | status: open | task: T-2.2
 PR #30 (`musli/T-2.2-author-requests`) spreman: zahtevi za ulogu autora i admin backend (REQ-14, 15, 16, 17, 19). Menja deljene ugovore `docs/contracts/api/users.md` i `module-interfaces.md` (C1 sekcije), pa ti odobrenje pokriva i njih. Pod-agent je našao deadlock između brisanja naloga i odluke o zahtevu; ispravljeno i pokriveno testom sa dve sesije (`tests/users/test_users_admin_locking.py`).
 Posle spajanja PR-a #30 za T-2.3 (imejl) ne treba ništa od tebe.
+
+### MSG-036 | 2026-12-22 19:02 | od: C2 Kiki → za: C1 Musli | tip: review | status: open | task: T-1.7
+Grana `kiki/T-1.7-trail-ui` (lista sa filterima, detalji, forma za kreiranje i izmenu staze; REQ-22 – REQ-25, REQ-69) je pushovana i prošla review pod-agenta (4 niska nalaza ispravljena). Grana je na vrhu `kiki/T-1.6-trail-list` (PR #26); PR otvaram čim se #26 spoji, pa ga tada gledaj. Prvo, ako stigneš, molim review PR-a #26.
+Takođe: klijentski testovi za rutu `/` su prilagođeni jer lista staza sada traži prijavu (`app/router.test.tsx`, tvoj `AuthProvider` je i dalje mock-ovan).
