@@ -129,6 +129,9 @@ The weather, logs and follow state of the trail page come from their own endpoin
 - Side effects, after commit: `invalidate_trail_caches()`; when `peak_lat` or `peak_lon` changed,
   `invalidate_weather_cache(lat, lon)` (C4) for the old and for the new location (REQ-62).
 
+> `invalidate_weather_cache` does not exist yet (C4). Until T-2.9 adds it and the call, moving the peak invalidates
+> no weather cache; there is no weather cache either.
+
 | Status | Code | When |
 |---|---|---|
 | 403 | `FORBIDDEN` | Not the author of this trail |
@@ -146,7 +149,8 @@ The weather, logs and follow state of the trail page come from their own endpoin
   `invalidate_trail_caches()`. A failed delete therefore leaves no row pointing to a removed image.
 - Errors: `403 FORBIDDEN` (not the author), `404 NOT_FOUND`.
 
-> OPEN (C3): `get_trail_log_image_urls` is a proposal; C3 confirms it or names another way to list those images.
+> C3 confirmed `get_trail_log_image_urls` (MSG-020). The function and the call arrive with T-2.10; until then there are
+> no traversal logs and no log images.
 
 ## Trail image
 
