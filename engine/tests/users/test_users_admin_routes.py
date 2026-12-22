@@ -22,6 +22,7 @@ from tests.users.admin_helpers import (
     Account,
     SideEffects,
     account_factory,
+    committed_scalar,
     error_code,
 )
 
@@ -161,6 +162,11 @@ def test_only_admins_delete(client: FlaskClient, hiker: Account, account: Callab
 def test_admin_deletes_an_account(
     client: FlaskClient, admin: Account, hiker: Account, side_effects: SideEffects
 ) -> None:
+    def committed_before_call(*_args: Any) -> None:
+        assert committed_scalar(db.select(User.id).where(User.id == hiker.id)) is None
+
+    side_effects.invalidate_caches.side_effect = committed_before_call
+    side_effects.disconnect_user.side_effect = committed_before_call
     response = _delete(client, admin, hiker.id)
     assert (response.status_code, response.data) == (204, b"")
     assert not _exists(hiker.id)
@@ -242,8 +248,8 @@ def test_admin_who_was_deleted_meanwhile_cannot_delete_the_last_admin(
     make_user: Callable[..., User],  # noqa: F811
     side_effects: SideEffects,
 ) -> None:
-    # Two admins delete each other at the same moment: the first commit wins, so when the second request runs its
-    # own account is gone and the only admin left is its target.
+    # The second of two admins deleting each other runs after the first committed: its own account is gone and the
+    # only admin left is its target. The concurrent case is in test_users_admin_locking.py.
     first = make_user(email="a1@example.com", role="admin")
     second = make_user(email="a2@example.com", role="admin")
     first_id, second_id = first.id, second.id

@@ -6,12 +6,16 @@ from typing import Final
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.auth.types import ROLES
+from app.auth.types import HIKER_ROLE, ROLES
 from app.extensions import Base
 
 GENDERS: Final = ("male", "female", "other")
-DEFAULT_ROLE: Final = "hiker"
-REQUEST_STATUSES: Final = ("pending", "approved", "rejected")
+DEFAULT_ROLE: Final = HIKER_ROLE
+PENDING: Final = "pending"
+APPROVED: Final = "approved"
+REJECTED: Final = "rejected"
+REQUEST_STATUSES: Final = (PENDING, APPROVED, REJECTED)
+ALL_STATUSES: Final = "all"  # list filter only, never stored
 MAX_ID: Final = 2**31 - 1  # ids are 32-bit INTEGER identity columns; a larger number cannot exist
 
 
@@ -61,7 +65,7 @@ class RoleRequest(Base):
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    status: Mapped[str] = mapped_column(String(16), server_default=PENDING)
     rejection_reason: Mapped[str | None] = mapped_column(String(500))
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -3,36 +3,36 @@
 Kept apart from ``app.users.services`` because it needs ``app.realtime`` and ``app.email``, and ``app.users.services``
 is imported by the auth module (the same reason ``app.users.profile`` is separate).
 
-Lock order, the same in every function that touches both: the requester's ``users`` row first, then the
-``role_requests`` row. Deleting an account (``app.users.admin``) takes the same order, so the two cannot deadlock.
+Locks, so that a decision and an account delete (``app.users.admin``) never deadlock:
+
+- A decision takes ``FOR KEY SHARE`` on the deciding admin's row (it is stored in ``reviewed_by``), then
+  ``FOR UPDATE`` on the requester's row, then on the request row.
+- A delete takes ``FOR NO KEY UPDATE`` on the admin rows, then ``FOR UPDATE`` on the target. ``NO KEY UPDATE`` does not
+  conflict with ``KEY SHARE``, so a delete in progress never blocks the deciding admin, and both wait for the
+  requester's row in the same direction.
 """
 
 import logging
 from datetime import UTC, datetime
-from typing import Final
 
 from sqlalchemy import Select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
+from app.auth.types import AUTHOR_ROLE, HIKER_ROLE
 from app.common.errors import Conflict, Forbidden, NotFound, Unauthorized
 from app.common.pagination import PageMeta, PageParams, paginate
 from app.email.services import enqueue_role_decision_email
 from app.extensions import db
 from app.realtime.emit import emit_to_admins, emit_to_user
 from app.realtime.events import RoleRequestCreatedPayload, RoleRequestReviewedPayload, ServerEvent
-from app.users.models import RoleRequest, User
-from app.users.schemas import ALL_STATUSES, format_timestamp
+from app.users.models import ALL_STATUSES, APPROVED, PENDING, REJECTED, RoleRequest, User
 from app.users.services import violated_constraint
+from app.users.timestamps import format_timestamp
 
 logger = logging.getLogger(__name__)
 
-PENDING: Final = "pending"
-APPROVED: Final = "approved"
-REJECTED: Final = "rejected"
-REQUESTER_ROLE: Final = "hiker"
-AUTHOR_ROLE: Final = "author"
-ONE_PENDING_INDEX: Final = "uq_role_requests_user_pending"
+ONE_PENDING_INDEX = "uq_role_requests_user_pending"
 
 
 def _lock_user(user_id: int) -> User | None:
@@ -51,7 +51,7 @@ def create_author_request(user_id: int) -> RoleRequest:
     user = _lock_user(user_id)
     if user is None:
         raise Unauthorized
-    if user.role != REQUESTER_ROLE:
+    if user.role != HIKER_ROLE:
         raise Forbidden("Only a hiker can ask for the author role.")
     request = RoleRequest(user_id=user_id)
     db.session.add(request)
@@ -99,6 +99,7 @@ def approve_request(request_id: int, admin_id: int) -> RoleRequest:
     Returns the decided request with its requester loaded (admin view).
 
     Raises:
+        Forbidden: the deciding admin's account was deleted meanwhile.
         NotFound: the request does not exist (or its requester was deleted with it).
         Conflict: the request was already decided.
     """
@@ -111,6 +112,9 @@ def reject_request(request_id: int, admin_id: int, reason: str) -> RoleRequest:
 
 
 def _decide(request_id: int, admin_id: int, status: str, reason: str | None) -> RoleRequest:
+    admin_exists = db.session.scalar(db.select(User.id).where(User.id == admin_id).with_for_update(key_share=True))
+    if admin_exists is None:
+        raise Forbidden
     requester_id = db.session.scalar(db.select(RoleRequest.user_id).where(RoleRequest.id == request_id))
     if requester_id is None or _lock_user(requester_id) is None:
         raise NotFound
@@ -124,16 +128,17 @@ def _decide(request_id: int, admin_id: int, status: str, reason: str | None) -> 
     request.status = status
     request.rejection_reason = reason
     request.reviewed_by = admin_id
-    request.reviewed_at = datetime.now(UTC)
+    reviewed_at = datetime.now(UTC)
+    request.reviewed_at = reviewed_at
+    payload = _reviewed_payload(request, admin_id, reviewed_at)  # before the commit expires the attributes
     if status == APPROVED:
         # Only a hiker is promoted: an account that became admin meanwhile is never downgraded.
         db.session.execute(
-            update(User).where(User.id == requester_id, User.role == REQUESTER_ROLE).values(role=AUTHOR_ROLE)
+            update(User).where(User.id == requester_id, User.role == HIKER_ROLE).values(role=AUTHOR_ROLE)
         )
     db.session.commit()
-    decided = _with_requester(request_id)
-    _announce_decision(decided)
-    return decided
+    _announce_decision(request_id, payload)
+    return _with_requester(request_id)
 
 
 def _with_requester(request_id: int) -> RoleRequest:
@@ -147,35 +152,33 @@ def _with_requester(request_id: int) -> RoleRequest:
     return request
 
 
-def _announce_decision(request: RoleRequest) -> None:
+def _announce_decision(request_id: int, payload: RoleRequestReviewedPayload) -> None:
     """After the commit: the requester's open pages and every admin list refresh (REQ-19); the email is queued
     (REQ-18). None of these can undo the decision."""
-    payload = dict(_reviewed_payload(request))
-    emit_to_user(request.user_id, ServerEvent.ROLE_REQUEST_REVIEWED, payload)
-    emit_to_admins(ServerEvent.ROLE_REQUEST_REVIEWED, payload)
+    emit_to_user(payload["user_id"], ServerEvent.ROLE_REQUEST_REVIEWED, dict(payload))
+    emit_to_admins(ServerEvent.ROLE_REQUEST_REVIEWED, dict(payload))
     try:
-        enqueue_role_decision_email(request.id)
-    except Exception:  # the decision stands; the requester still sees it in the app
-        logger.error("Could not queue the role decision email for request=%d", request.id, exc_info=True)
+        enqueue_role_decision_email(request_id)
+    except Exception as error:  # the decision stands; the requester still sees it in the app
+        # Only the type: the message of a queue error can quote the Redis URL with its password.
+        logger.error("Could not queue the role decision email for request=%d: %s", request_id, type(error).__name__)  # noqa: TRY400
 
 
 def _created_payload(request: RoleRequest, user: User) -> RoleRequestCreatedPayload:
     return {
         "request_id": request.id,
         "user": {"id": user.id, "first_name": user.first_name, "last_name": user.last_name, "email": user.email},
-        "status": "pending",
+        "status": PENDING,
         "created_at": format_timestamp(request.created_at),
     }
 
 
-def _reviewed_payload(request: RoleRequest) -> RoleRequestReviewedPayload:
-    if request.reviewed_by is None or request.reviewed_at is None:  # set in the same commit; a bug otherwise
-        raise RuntimeError("A decided request has no reviewer or review time")
+def _reviewed_payload(request: RoleRequest, admin_id: int, reviewed_at: datetime) -> RoleRequestReviewedPayload:
     return {
         "request_id": request.id,
         "user_id": request.user_id,
-        "status": "approved" if request.status == APPROVED else "rejected",
+        "status": APPROVED if request.status == APPROVED else REJECTED,
         "rejection_reason": request.rejection_reason,
-        "reviewed_by": request.reviewed_by,
-        "reviewed_at": format_timestamp(request.reviewed_at),
+        "reviewed_by": admin_id,
+        "reviewed_at": format_timestamp(reviewed_at),
     }

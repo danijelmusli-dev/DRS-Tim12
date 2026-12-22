@@ -6,8 +6,10 @@ from typing import Any
 from unittest.mock import MagicMock
 
 from flask.testing import FlaskClient
+from sqlalchemy.sql.base import Executable
 
 from app.auth.types import Role
+from app.extensions import db
 from app.users.models import User
 from tests.auth.conftest import bearer, log_in
 
@@ -47,3 +49,9 @@ def account_factory(client: FlaskClient, make_user: Callable[..., User]) -> Call
 def error_code(response: Any) -> str:
     code: str = response.get_json()["error"]["code"]
     return code
+
+
+def committed_scalar(statement: Executable) -> Any:
+    """Run ``statement`` on a separate connection, so it sees only what is committed (not the request's session)."""
+    with db.engine.connect() as connection:
+        return connection.execute(statement).scalar()

@@ -82,8 +82,9 @@ and `reviewed_by` (admin id or `null`).
   comments, favorites, follows, notifications, author requests, images. After the commit C1 calls
   `invalidate_trail_caches()` (C2) and `disconnect_user(user_id)` (C3, if the team agrees, see `websocket-events.md` §4);
   if C2 or C3 decline, the call is skipped. An admin deleting another admin is allowed; the last admin cannot be deleted
-  (`403`). The service locks the admin rows first, so when two admins delete each other at the same moment the second
-  is no longer an admin when its turn comes and gets `403`.
+  (`403`). The service locks the admin rows first (`FOR NO KEY UPDATE`, so it never blocks the foreign-key checks of a
+  request decision), so when two admins delete each other at the same moment the second is no longer an admin when its
+  turn comes and gets `403`.
 - The deleted user's token stops working at once (the user is loaded from the database on every request).
 
 | Status | Code | When |
@@ -110,8 +111,10 @@ and `reviewed_by` (admin id or `null`).
 
 | Status | Code | When |
 |---|---|---|
-| 404 | `NOT_FOUND` | Request does not exist |
-| 409 | `CONFLICT` | Request is not `pending` any more (decided already, e.g. by another admin). Made reliable by `SELECT ... FOR UPDATE` (or `UPDATE ... WHERE status = 'pending'`) in the service |
+| 400 | `BAD_REQUEST` | Reject without a body, or with a body that is not a JSON object (send `{ "reason": "..." }`); approve takes no body |
+| 403 | `FORBIDDEN` | The deciding admin no longer exists (deleted while deciding) |
+| 404 | `NOT_FOUND` | Request (or its requester) does not exist |
+| 409 | `CONFLICT` | Request is not `pending` any more (decided already, e.g. by another admin). Made reliable by `SELECT ... FOR UPDATE` on the request row; the deciding admin row is locked `FOR KEY SHARE` first, then the requester, then the request |
 | 422 | `VALIDATION_ERROR` | Missing or empty `reason` on reject |
 
 ## Images (decision O3)

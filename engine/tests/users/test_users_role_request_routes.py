@@ -19,6 +19,7 @@ from tests.users.admin_helpers import (
     Account,
     SideEffects,
     account_factory,
+    committed_scalar,
     error_code,
 )
 
@@ -94,6 +95,10 @@ def test_hiker_asks_and_gets_a_pending_request(client: FlaskClient, hiker: Accou
 
 
 def test_new_request_is_sent_to_the_admins(client: FlaskClient, hiker: Account, side_effects: SideEffects) -> None:
+    def committed_before_emit(*_args: Any) -> None:
+        assert committed_scalar(db.select(db.func.count()).select_from(RoleRequest)) == 1
+
+    side_effects.emit_to_admins.side_effect = committed_before_emit
     request = _ask(client, hiker).get_json()["data"]["request"]
     side_effects.emit_to_admins.assert_called_once()
     event, payload = side_effects.emit_to_admins.call_args.args
@@ -240,6 +245,14 @@ def test_approve_tells_the_requester_and_the_admins_and_queues_the_email(
     client: FlaskClient, hiker: Account, admin: Account, side_effects: SideEffects
 ) -> None:
     request_id = _request_id(client, hiker)
+
+    def committed_before_emit(*_args: Any) -> None:
+        status = db.select(RoleRequest.status).where(RoleRequest.id == request_id)
+        assert committed_scalar(status) == "approved"
+        assert committed_scalar(db.select(User.role).where(User.id == hiker.id)) == "author"
+
+    side_effects.emit_to_user.side_effect = committed_before_emit
+    side_effects.enqueue_email.side_effect = committed_before_emit
     request = _approve(client, admin, request_id).get_json()["data"]["request"]
     expected = {
         "request_id": request_id,
@@ -250,6 +263,7 @@ def test_approve_tells_the_requester_and_the_admins_and_queues_the_email(
         "reviewed_at": request["reviewed_at"],
     }
     side_effects.emit_to_user.assert_called_once_with(hiker.id, ServerEvent.ROLE_REQUEST_REVIEWED, expected)
+    assert side_effects.emit_to_admins.call_count == 2  # role_request.created, then role_request.reviewed
     side_effects.emit_to_admins.assert_called_with(ServerEvent.ROLE_REQUEST_REVIEWED, expected)
     side_effects.enqueue_email.assert_called_once_with(request_id)
 
@@ -318,6 +332,7 @@ def test_reject_stores_the_trimmed_reason_and_keeps_the_role(
     assert _role(HIKER_EMAIL) == "hiker"
     payload = side_effects.emit_to_user.call_args.args[2]
     assert (payload["status"], payload["rejection_reason"]) == ("rejected", "Profile is incomplete.")
+    side_effects.emit_to_admins.assert_called_with(ServerEvent.ROLE_REQUEST_REVIEWED, payload)
     side_effects.enqueue_email.assert_called_once_with(request_id)
     mine = client.get(MY_URL, headers=hiker.headers).get_json()["data"]["request"]
     assert (mine["status"], mine["rejection_reason"]) == ("rejected", "Profile is incomplete.")

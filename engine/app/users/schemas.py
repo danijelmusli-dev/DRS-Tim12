@@ -9,7 +9,8 @@ from marshmallow import EXCLUDE, RAISE, Schema, ValidationError, fields, post_lo
 
 from app.auth.types import ROLES
 from app.users.fields import EmailField, TrimmedString, no_control_characters
-from app.users.models import GENDERS, REQUEST_STATUSES, RoleRequest, User
+from app.users.models import ALL_STATUSES, GENDERS, PENDING, REQUEST_STATUSES, RoleRequest, User
+from app.users.timestamps import format_timestamp
 
 NAME_MAX_LENGTH: Final = 50
 COUNTRY_MAX_LENGTH: Final = 100
@@ -18,12 +19,9 @@ STREET_NUMBER_MAX_LENGTH: Final = 20
 PASSWORD_MIN_LENGTH: Final = 8
 PASSWORD_MAX_LENGTH: Final = 128
 EARLIEST_BIRTH_DATE: Final = date(1900, 1, 1)
-TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 BIRTH_DATE_PATTERN: Final = re.compile(r"\d{4}-\d{2}-\d{2}")  # date.fromisoformat also takes 19940517
 REJECTION_REASON_MAX_LENGTH: Final = 500
 SEARCH_MAX_LENGTH: Final = 100
-ALL_STATUSES: Final = "all"
-DEFAULT_REQUEST_STATUS: Final = "pending"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,11 +129,6 @@ class ProfileUpdateSchema(_UserFieldsSchema):
         )
 
 
-def format_timestamp(moment: datetime) -> str:
-    """A database timestamp as the API writes it: ISO 8601 in UTC, whole seconds, ``Z`` suffix."""
-    return moment.astimezone(UTC).strftime(TIMESTAMP_FORMAT)
-
-
 def _timestamp(user: User) -> str:
     return format_timestamp(user.created_at)
 
@@ -235,9 +228,7 @@ class RoleRequestListQuerySchema(Schema):
     class Meta:
         unknown = EXCLUDE
 
-    status = fields.String(
-        load_default=DEFAULT_REQUEST_STATUS, validate=validate.OneOf((*REQUEST_STATUSES, ALL_STATUSES))
-    )
+    status = fields.String(load_default=PENDING, validate=validate.OneOf((*REQUEST_STATUSES, ALL_STATUSES)))
 
     @post_load
     def to_status(self, data: dict[str, Any], **_kwargs: Any) -> str:

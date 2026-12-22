@@ -6,6 +6,9 @@ from typing import Final, Literal, get_args
 Role = Literal["hiker", "author", "admin"]
 
 ROLES: Final[tuple[str, ...]] = get_args(Role)
+HIKER_ROLE: Final = "hiker"
+AUTHOR_ROLE: Final = "author"
+ADMIN_ROLE: Final = "admin"
 
 
 @dataclass(frozen=True, slots=True)
