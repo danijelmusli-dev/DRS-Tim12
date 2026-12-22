@@ -1,6 +1,7 @@
 # API and platform conventions
 
-> **Status: DRAFT.** Written in T-0.1 from scratch (decision D-04). Owner C4 Vuk confirms or changes it in T-0.10.
+> **Status: CONFIRMED (T-0.10).** Written in T-0.1 from scratch (decision D-04); confirmed by the owner, C4 Vuk. A change
+> is a PR approved by every affected member (CLAUDE.md §5).
 > Applies to every module. Module-specific details go in `api/<module>.md`.
 
 ## 1. REST basics
@@ -51,7 +52,7 @@ Error (never stack traces, SQL or internal messages):
 | 422 | `VALIDATION_ERROR` | Field validation failed |
 | 423 | `ACCOUNT_LOCKED` | Login blocked after 3 failed attempts (REQ-10); response includes `retry_after_seconds` |
 | 500 | `INTERNAL_ERROR` | Unexpected error (details only in server log) |
-| 503 | `SERVICE_UNAVAILABLE` | A dependency (PostgreSQL, Redis, the job queue) is temporarily unreachable; the client may retry later |
+| 503 | `SERVICE_UNAVAILABLE` | A dependency (PostgreSQL, Redis, the job queue) is temporarily unreachable; the client may retry later. Every Redis error maps here (not only connection loss), so auth checks fail closed |
 
 Weather endpoint never returns 5xx because of the weather API (REQ-44): it returns 200 with `status: ok | stale | unavailable`.
 
@@ -66,10 +67,12 @@ Weather endpoint never returns 5xx because of the weather API (REQ-44): it retur
 | Parent deleted | Child rows | Rule |
 |---|---|---|
 | User (admin deletes account, REQ-16) | their trails, traversal logs, ratings, comments, favorites, follows, notifications, author requests, images | `CASCADE` |
-| Trail (owner deletes, REQ-25) | steps, tag links, ratings, comments, favorites, follows, traversal logs, trail notifications, images | `CASCADE` |
+| Trail (owner deletes, REQ-25) | steps, tag links, ratings, comments, favorites, follows, traversal logs, trail notifications | `CASCADE` |
 | Report (admin) | – | Reports keep `created_by` with `SET NULL` |
 
 - An admin cannot delete their own account (403).
+- Images are referenced by URL, not by a foreign key, so no cascade reaches them: after the commit the module that
+  dropped the reference removes the image with `delete_image` (C1), e.g. C2 for a deleted trail's images.
 - Every delete that changes ratings, trails or favorites triggers the cache invalidation listed in `redis-keys.md` (REQ-60).
   Cascades bypass C2's services, so after deleting a user C1 calls `invalidate_trail_caches()` (C2, `module-interfaces.md`).
 - Each owner states the exact FK rule for their tables in `db-schema.md`.

@@ -72,6 +72,8 @@ def integration_app() -> Iterator[Flask]:
         yield app
         db.session.remove()
         get_redis().flushdb()
+        # Each test builds a new app and engine: close its pool now, not at garbage collection (max_connections).
+        db.engine.dispose()
 
 
 @pytest.fixture

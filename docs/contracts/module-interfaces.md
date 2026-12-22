@@ -743,7 +743,7 @@ def get_weather(lat: float, lon: float) -> WeatherResult:
     """
 ```
 
-**Stub:** returns `{"status": "unavailable", "current": None, "daily": [], "fetched_at": None}` and logs at DEBUG.
+**Stub (in the code since T-0.10, real in T-1.10):** returns `{"status": "unavailable", "current": None, "daily": [], "fetched_at": None}` and logs at DEBUG.
 
 ### `invalidate_weather_cache` — `engine/app/weather/services.py`
 
@@ -761,7 +761,7 @@ def invalidate_weather_cache(lat: float, lon: float) -> None:
     """
 ```
 
-**Stub:** logs `INFO weather stub: invalidate lat=<lat> lon=<lon>` and returns.
+**Stub (in the code since T-0.10, real in T-1.10):** logs `INFO weather stub: invalidate lat=<lat> lon=<lon>` and returns.
 
 ### Circuit breaker (internal, documented because the web process and the storm worker share it)
 

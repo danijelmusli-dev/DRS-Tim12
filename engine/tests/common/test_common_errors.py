@@ -8,6 +8,7 @@ from flask.testing import FlaskClient
 from flask.typing import ResponseReturnValue
 from flask_jwt_extended import jwt_required
 from marshmallow import Schema, fields
+from redis.exceptions import AuthenticationError, ReadOnlyError, RedisError, ResponseError
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import OperationalError
 
@@ -262,3 +263,17 @@ def test_error_codes_match_conventions() -> None:
         "INTERNAL_ERROR",
         "SERVICE_UNAVAILABLE",
     }
+
+
+@pytest.mark.parametrize("error_class", [ReadOnlyError, ResponseError, AuthenticationError, RedisError])
+def test_every_redis_error_gives_503(app: Flask, client: FlaskClient, error_class: type[RedisError]) -> None:
+    def view() -> ResponseReturnValue:
+        raise error_class(SECRET_DETAIL)
+
+    _add_route(app, view)
+
+    response = client.get("/api/_test")
+
+    assert response.status_code == 503
+    assert response.get_json()["error"]["code"] == "SERVICE_UNAVAILABLE"
+    assert SECRET_DETAIL not in response.get_data(as_text=True)

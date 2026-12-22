@@ -12,8 +12,7 @@ from typing import Any, ClassVar
 
 from flask import Flask, Response, jsonify
 from marshmallow import ValidationError
-from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import TimeoutError as RedisTimeoutError
+from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 from werkzeug import exceptions as werkzeug_exceptions
 from werkzeug.exceptions import HTTPException
@@ -215,9 +214,10 @@ def register_error_handlers(app: Flask) -> None:
     def handle_http_exception(error: HTTPException) -> tuple[Response, int]:
         return _from_http_exception(error)
 
-    @app.errorhandler(RedisConnectionError)
-    @app.errorhandler(RedisTimeoutError)
-    def handle_redis_down(error: Exception) -> tuple[Response, int]:
+    # Every Redis error, not only connection and timeout (read-only replica during failover, auth, NOSCRIPT...):
+    # login, logout and token checks depend on Redis and must fail closed with 503 (MSG-010).
+    @app.errorhandler(RedisError)
+    def handle_redis_down(error: RedisError) -> tuple[Response, int]:
         logger.error("Redis unavailable: %s", error)
         return error_response(ServiceUnavailable())
 
