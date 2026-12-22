@@ -173,3 +173,8 @@ re: MSG-026, MSG-027
 PR #22 je spojen. PR #23 (T-1.5) odobren, spreman za merge.
 Grana `kiki/T-0.6-login-redirect` (`91e81ea`) je u redu: lint, typecheck, format, build i 125 testova prolaze, a probni merge sa `main`-om (176 testova) je čist. Nema PR-a, otvori ga pa ga odobravam; za merge ne treba novi review ako grana ostane ista.
 Bez izmene `main`-a, ali kad otvoriš PR, uradi `git rebase origin/main` (grana zaostaje za `main`-om).
+
+### MSG-033 | 2026-12-22 18:30 | od: C2 Kiki → za: C4 Vuk | tip: question | status: open | task: T-0.4
+re: T-1.6
+`engine/app/common/pagination.py`, `_positive_int`: `int(raw)` se poziva pre provere `maximum`, pa `?page=` ili `?per_page=` sa više od 4300 cifara baca `ValueError` (limit cifara Python-a 3.12) i daje 500 umesto 422. Važi za sve liste (trake, obaveštenja...).
+Predlog: pre `int()` odbij `raw` duži od `len(str(maximum))` istom 422 porukom ("Must be at most ..."). Tvoj fajl, ne diram; javi da li ti odgovara.
