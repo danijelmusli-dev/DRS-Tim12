@@ -1,0 +1,113 @@
+.trail-list-header {
+  display: flex;
+  gap: var(--space);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.trail-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  align-items: flex-end;
+  margin-bottom: var(--space);
+}
+
+.trail-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.trail-list {
+  display: grid;
+  gap: var(--space);
+  padding: 0;
+  list-style: none;
+}
+
+.trail-card {
+  display: flex;
+  gap: var(--space);
+  padding: var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+}
+
+.trail-card img,
+.trail-card-placeholder {
+  flex: none;
+  width: 160px;
+  height: 110px;
+  object-fit: cover;
+  border-radius: 0.25rem;
+  background: var(--color-border);
+}
+
+.trail-card h2 {
+  margin: 0 0 0.25rem;
+}
+
+.trail-card p {
+  margin: 0.15rem 0;
+}
+
+.trail-image {
+  max-width: 100%;
+  max-height: 24rem;
+  border-radius: 0.5rem;
+}
+
+.trail-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem var(--space);
+}
+
+.trail-facts dd {
+  margin: 0;
+}
+
+.trail-actions {
+  display: flex;
+  gap: var(--space);
+  align-items: center;
+}
+
+.trail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.trail-tags li {
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+}
+
+.multiline {
+  white-space: pre-line;
+}
+
+.trail-form fieldset {
+  margin-bottom: var(--space);
+}
+
+.trail-form .section-row {
+  display: flex;
+  gap: var(--space);
+  align-items: flex-start;
+}
+
+.trail-form .section-row .field {
+  flex: 1;
+}
+
+.trail-form .tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+}

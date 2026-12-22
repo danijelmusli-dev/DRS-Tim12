@@ -3,16 +3,34 @@ import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios
 import type { PropsWithChildren } from 'react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getToken, setToken } from '../features/auth/tokenStorage';
 import { apiClient } from './api';
 import { appRoutes } from './router';
 import type { FeatureModule } from './types';
 
 // Other modules are faked so that their owners can implement them without touching these tests.
-vi.mock('../features/auth/AuthProvider', () => ({
-  AuthProvider: ({ children }: PropsWithChildren) => children,
-}));
+const session = vi.hoisted(() => ({ loggedIn: true }));
+vi.mock('../features/auth/AuthProvider', async () => {
+  const { AuthContext, loggedOutValue } = await import('../features/auth/AuthContext');
+  const { hiker } = await import('../features/auth/testUtils');
+  return {
+    AuthProvider: ({ children }: PropsWithChildren) => (
+      <AuthContext value={{ ...loggedOutValue, user: session.loggedIn ? hiker : null }}>
+        {children}
+      </AuthContext>
+    ),
+  };
+});
+vi.mock('../features/trails/trailsApi', async (importOriginal) => {
+  const { massifs, trail, summary, pageOf } = await import('../features/trails/testData');
+  return {
+    ...(await importOriginal<typeof import('../features/trails/trailsApi')>()),
+    listMassifs: vi.fn().mockResolvedValue(massifs),
+    listTrails: vi.fn().mockResolvedValue(pageOf([summary])),
+    getTrail: vi.fn().mockResolvedValue(trail),
+  };
+});
 vi.mock('../realtime/SocketProvider', () => ({
   SocketProvider: ({ children }: PropsWithChildren) => children,
 }));
@@ -37,8 +55,13 @@ function visit(path: string | { pathname: string; state: unknown }) {
 }
 
 describe('app routes', () => {
-  it('shows the trail list at the root, inside the layout', () => {
+  beforeEach(() => {
+    session.loggedIn = true;
+  });
+
+  it('shows the trail list at the root, inside the layout', async () => {
     visit('/');
+    expect(await screen.findByText('Uspon na Midžor')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Staze' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Glavna navigacija' })).toHaveTextContent(
       'Staze',
@@ -46,9 +69,9 @@ describe('app routes', () => {
     expect(screen.getByRole('contentinfo')).toHaveTextContent('health');
   });
 
-  it('passes the trail id to the components of other modules', () => {
+  it('passes the trail id to the components of other modules', async () => {
     visit('/trails/7');
-    expect(screen.getByRole('heading', { name: 'Staza #7' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Uspon na Midžor' })).toBeInTheDocument();
     expect(screen.getByText('follow 7')).toBeInTheDocument();
     expect(screen.getByText('weather 7')).toBeInTheDocument();
     expect(screen.getByText('logs 7')).toBeInTheDocument();
@@ -73,6 +96,7 @@ describe('app routes', () => {
 
   it('keeps the remembered page when a token is rejected on the login page', async () => {
     setToken('expired');
+    session.loggedIn = false;
     const from = { pathname: '/trails/7' };
     const router = visit({ pathname: '/login', state: { from } });
     await expect(apiClient.get('/x', { adapter: reject401 })).rejects.toThrow();
