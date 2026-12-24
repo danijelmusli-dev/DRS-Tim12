@@ -34,7 +34,10 @@ async function fillValid(overrides: Record<string, string> = {}) {
   for (const [label, value] of Object.entries(values)) {
     const field = screen.getByLabelText(label);
     await user.clear(field);
-    if (value) await user.type(field, value);
+    if (value) {
+      await user.click(field);
+      await user.paste(value);
+    }
   }
   await user.selectOptions(screen.getByLabelText('Pol'), 'male');
   await user.click(screen.getByRole('button', { name: 'Registruj se' }));
@@ -64,7 +67,7 @@ describe('RegisterPage', () => {
     const router = renderAt('/register', routes);
     await fillValid();
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'));
-    expect(screen.getByRole('status')).toHaveTextContent('Nalog je napravljen');
+    expect(await screen.findByRole('status')).toHaveTextContent('Nalog je napravljen');
     expect(registerRequest).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'marko@example.com', gender: 'male', street_number: '12a' }),
     );
