@@ -24,6 +24,9 @@ def trail_weather(trail_id: int) -> tuple[Response, int]:
     if trail_id <= MAX_ID:
         # Read-only query on C2's documented columns (CLAUDE.md §5, db-schema.md).
         peak = db.session.execute(db.select(Trail.peak_lat, Trail.peak_lon).where(Trail.id == trail_id)).one_or_none()
+    # End the read-only transaction before the weather call: it can take up to WEATHER_TIMEOUT_S, and the database
+    # connection should go back to the pool instead of waiting for Open-Meteo.
+    db.session.rollback()
     if peak is None:
         raise NotFound(TRAIL_NOT_FOUND)
     return success({"trail_id": trail_id, **get_weather(peak.peak_lat, peak.peak_lon)})

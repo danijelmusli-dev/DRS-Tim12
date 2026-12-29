@@ -1,12 +1,15 @@
 """get_weather / invalidate_weather_cache (REQ-38, REQ-39, REQ-42, REQ-44, REQ-62)."""
 
+from datetime import date
+
 import pytest
 from flask import Flask
 
 from app.infra.redis import get_redis
+from app.weather import services
 from app.weather.services import get_weather, invalidate_weather_cache
 from app.weather.types import WeatherStatus
-from tests.weather.conftest import NEXT_DAYS, FakeClient
+from tests.weather.conftest import EXTRA_DAY, NEXT_DAYS, FakeClient
 
 FRESH = "weather:current:43.39:22.68"
 STALE = "weather:stale:43.39:22.68"
@@ -99,3 +102,17 @@ def test_invalidate_deletes_both_entries_of_the_peak(fake_api: FakeClient) -> No
     assert not get_redis().exists(FRESH, STALE)
     get_weather(43.3851, 22.6829)
     assert len(fake_api.calls) == 2
+
+
+@pytest.mark.integration
+@pytest.mark.usefixtures("integration_app")
+def test_entry_cached_before_midnight_still_shows_the_next_three_days(
+    fake_api: FakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    get_weather(43.3851, 22.6829)  # cached on 2026-12-22 with days 22 .. 26
+    monkeypatch.setattr(services, "local_today", lambda: date(2026, 12, 23))  # past midnight, entry still fresh
+
+    result = get_weather(43.3851, 22.6829)
+
+    assert len(fake_api.calls) == 1  # from the cache
+    assert [day["date"] for day in result["daily"]] == ["2026-12-24", "2026-12-25", EXTRA_DAY]

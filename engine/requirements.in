@@ -19,3 +19,4 @@ packaging  # gunicorn's gevent worker imports it but gunicorn does not declare i
 gevent
 gevent-websocket
 reportlab
+tzdata  # time zone data for zoneinfo ("today" in Europe/Belgrade); Windows has no system time zone database

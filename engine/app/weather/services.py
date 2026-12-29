@@ -6,13 +6,22 @@ comes in T-2.13 without changing these signatures.
 """
 
 import logging
+from datetime import date, datetime
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from flask import current_app
 from redis.exceptions import RedisError
 
 from app.weather import cache
-from app.weather.client import OpenMeteoClient, WeatherApiError, WeatherClient, WeatherData
+from app.weather.client import (
+    FORECAST_DAYS,
+    FORECAST_TIMEZONE,
+    OpenMeteoClient,
+    WeatherApiError,
+    WeatherClient,
+    WeatherData,
+)
 from app.weather.types import WeatherResult, WeatherStatus
 
 logger = logging.getLogger(__name__)
@@ -39,11 +48,20 @@ def weather_client() -> WeatherClient:
     return OpenMeteoClient(config["WEATHER_API_URL"], config["WEATHER_TIMEOUT_S"])
 
 
+def local_today() -> date:
+    """Today in the forecast's time zone (the trails are in Serbia; Open-Meteo answers in Europe/Belgrade dates)."""
+    return datetime.now(ZoneInfo(FORECAST_TIMEZONE)).date()
+
+
 def _result(status: WeatherStatus, data: WeatherData) -> WeatherResult:
+    """The answer, with the next three days counted from today, not from when the data was fetched: an entry cached
+    at 23:50 must not show today as "tomorrow" at 00:10."""
+    today = local_today().isoformat()
+    upcoming = [day for day in data["daily"] if day["date"] > today][:FORECAST_DAYS]
     return {
         "status": status,
         "current": data["current"],
-        "daily": data["daily"],
+        "daily": upcoming,
         "fetched_at": data["fetched_at"],
     }
 

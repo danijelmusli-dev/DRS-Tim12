@@ -1,6 +1,7 @@
 """Open-Meteo client (REQ-36, REQ-40): request, parsing, timeout and every failure as WeatherApiError."""
 
 import json
+import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -11,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from app.weather.client import OpenMeteoClient, WeatherApiError, parse_forecast
-from tests.weather.conftest import NEXT_DAYS, open_meteo_answer
+from tests.weather.conftest import EXTRA_DAY, NEXT_DAYS, TODAY, open_meteo_answer
 
 Responder = Callable[[BaseHTTPRequestHandler], None]
 StartServer = Callable[[Responder], tuple[str, list[str]]]
@@ -68,7 +69,7 @@ def test_fetch_asks_for_the_right_data_and_parses_it(server: StartServer) -> Non
     assert query["current"] == ["temperature_2m,wind_speed_10m,precipitation,visibility,weather_code"]
     assert query["daily"] == ["weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max"]
     assert query["timezone"] == ["Europe/Belgrade"]
-    assert query["forecast_days"] == ["4"]
+    assert query["forecast_days"] == ["5"]  # today + 3 + one spare day for answers cached before midnight
     assert data["current"] == {
         "temperature_c": -4.2,
         "wind_speed_kmh": 38.5,
@@ -76,8 +77,8 @@ def test_fetch_asks_for_the_right_data_and_parses_it(server: StartServer) -> Non
         "visibility_m": 1800.0,
         "weather_code": 71,
     }
-    assert [day["date"] for day in data["daily"]] == NEXT_DAYS  # today dropped: the next three days (REQ-35)
-    assert data["daily"][0] == {
+    assert [day["date"] for day in data["daily"]] == [TODAY, *NEXT_DAYS, EXTRA_DAY]  # all days; the service picks
+    assert data["daily"][1] == {
         "date": "2026-12-23",
         "temperature_max_c": -1.0,
         "temperature_min_c": -8.3,
@@ -141,7 +142,7 @@ def test_missing_visibility_is_none() -> None:
         lambda a: a.pop("daily"),
         lambda a: a["current"].update(temperature_2m="cold"),
         lambda a: a["current"].update(weather_code=None),
-        lambda a: a["daily"].update(time=["2026-12-22", "2026-12-23"]),
+        lambda a: a["daily"].update(time=["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"]),
         lambda a: a["daily"]["precipitation_sum"].pop(),
         lambda a: a["daily"]["temperature_2m_max"].__setitem__(1, True),
     ],
@@ -157,3 +158,85 @@ def test_unexpected_shapes_are_errors(damage: Callable[[dict[str, Any]], object]
 def test_answer_that_is_not_an_object_is_an_error() -> None:
     with pytest.raises(WeatherApiError):
         parse_forecast([1, 2, 3])
+
+
+# --- Review of #37 (C3): every broken answer must become WeatherApiError, never a 500 (REQ-44) ------------------
+
+
+def _raw_server(raw: bytes) -> str:
+    """A server that sends ``raw`` bytes as its whole answer, to build broken HTTP that http.server cannot send."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+
+    def answer() -> None:
+        connection, _ = listener.accept()
+        connection.recv(65536)
+        connection.sendall(raw)
+        connection.close()
+        listener.close()
+
+    threading.Thread(target=answer, daemon=True).start()
+    return f"http://127.0.0.1:{listener.getsockname()[1]}/v1/forecast"
+
+
+def _http_200(body: bytes) -> bytes:
+    return b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        # chunked body announced as 1 KiB, connection closed after 100 bytes -> http.client.IncompleteRead
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n400\r\n"
+        + json.dumps(open_meteo_answer()).encode()[:100],
+        b"GARBAGE\r\n\r\n",  # invalid status line -> http.client.BadStatusLine
+        _http_200(b"[" * 100_000 + b"]" * 100_000),  # nested deep enough for RecursionError
+        _http_200(b"\xff\xfe not utf-8"),
+    ],
+    ids=["cut-chunked-body", "bad-status-line", "deeply-nested-json", "not-utf8"],
+)
+def test_broken_http_answers_are_weather_api_errors(raw: bytes) -> None:
+    with pytest.raises(WeatherApiError):
+        OpenMeteoClient(_raw_server(raw), timeout_s=2).fetch(43.39, 22.68)
+
+
+@pytest.mark.parametrize(
+    ("path", "literal"),
+    [
+        (("current", "temperature_2m"), "NaN"),  # would be cached and sent to the browser as invalid JSON
+        (("current", "wind_speed_10m"), "Infinity"),
+        (("current", "weather_code"), "NaN"),
+        (("current", "weather_code"), "1e999"),  # parses as infinity
+        (("current", "temperature_2m"), "9" * 400),  # float() of it raises OverflowError
+        (("current", "weather_code"), "100"),  # not a WMO code
+        (("current", "weather_code"), "2.5"),
+    ],
+)
+def test_non_finite_or_out_of_range_numbers_are_weather_api_errors(path: tuple[str, str], literal: str) -> None:
+    answer = open_meteo_answer()
+    answer[path[0]][path[1]] = "PLACEHOLDER"
+    body = json.dumps(answer).replace('"PLACEHOLDER"', literal).encode()
+
+    with pytest.raises(WeatherApiError):
+        OpenMeteoClient(_raw_server(_http_200(body)), timeout_s=2).fetch(43.39, 22.68)
+
+
+def test_a_trickling_server_hits_the_total_deadline(server: StartServer) -> None:
+    def trickle(handler: BaseHTTPRequestHandler) -> None:
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/json")
+        handler.end_headers()
+        for _ in range(40):  # each byte well within the per-read timeout, the whole body far beyond it
+            handler.wfile.write(b" ")
+            handler.wfile.flush()
+            time.sleep(0.1)
+        handler.wfile.write(json.dumps(open_meteo_answer()).encode())
+
+    url, _ = server(trickle)
+    started = time.monotonic()
+
+    with pytest.raises(WeatherApiError):
+        OpenMeteoClient(url, timeout_s=1).fetch(43.39, 22.68)
+
+    assert time.monotonic() - started < 2.5

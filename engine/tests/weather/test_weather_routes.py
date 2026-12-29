@@ -6,7 +6,9 @@ from typing import Any
 import pytest
 from flask.testing import FlaskClient
 
+from app.extensions import db
 from app.infra.redis import get_redis
+from app.weather import routes
 from tests.weather.conftest import FakeClient
 
 pytestmark = pytest.mark.integration
@@ -94,3 +96,23 @@ def test_login_required(trails_client: FlaskClient, fake_api: FakeClient) -> Non
 
     assert response.status_code == 401
     assert fake_api.calls == []
+
+
+def test_no_database_transaction_is_open_during_the_weather_call(
+    trails_client: FlaskClient,
+    headers_for: Callable[..., dict[str, str]],
+    trail_body: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = headers_for()
+    trail_id = _create_trail(trails_client, headers, trail_body, 43.3851, 22.6829)
+    seen: list[bool] = []
+
+    def fake_get_weather(lat: float, lon: float) -> dict[str, Any]:
+        seen.append(db.session().in_transaction())
+        return {"status": "unavailable", "current": None, "daily": [], "fetched_at": None}
+
+    monkeypatch.setattr(routes, "get_weather", fake_get_weather)
+
+    assert trails_client.get(f"/api/trails/{trail_id}/weather", headers=headers).status_code == 200
+    assert seen == [False]
